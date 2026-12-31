@@ -69,7 +69,7 @@ OpenAI's [SkyDive](https://openai.com/index/meet-skydive/) is genuinely brillian
 | **Persistent Memory** | **Local Markdown memory doc** — teach a word or habit once (*"Ouka = Orca"*), kept forever | Not mentioned by OpenAI |
 | **AI Agent Relay** | Built-in **zero-model relay to 26 AI agents** (Grok Bot, Codex, Claude, Cursor, etc.) | Not built for third-party agent delegation |
 | **Transparency** | **Full source code**, live usage stats, swap models via `defaults`, inspect safety gates | Closed black box |
-| **Overall Smarts** | ~70% of official (honest self-assessment — PRs welcome for the last 30%!) | Stronger |
+| **Overall Smarts** | Honestly around ~60% of official right now — PRs welcome to help fill in the remaining 40%! | Stronger |
 | **Platform** | macOS 26+ (Apple silicon) | macOS 26+, Windows |
 
 <sub>¹ Plus and Business Standard have a limited 1 hour/week trial through January 2, 2027. ² Worked out from 17 minutes of real, non-stop use (~590 model calls, 1.48M tokens, $0.057) at December 2026 prices; your OpenRouter bill is what counts. Official details checked December 31, 2026.</sub>
@@ -350,7 +350,7 @@ Right in the floating HUD — a live clock starts when a session begins alongsid
 <details>
 <summary><strong>Honestly, what can't it do well yet?</strong></summary>
 
-No hype — it's roughly **70% of the way** to official SkyDive right now:
+No hype — it's roughly **60% of the way** to official SkyDive right now:
 - No **right-click** or **drag-and-drop** yet;
 - Apps like WeChat that don't expose Accessibility button trees rely on OCR and can occasionally click slightly off;
 - Nearby voices or playing videos can be picked up as commands (say *"Mute"* or click the mic button to pause);
@@ -363,7 +363,7 @@ No hype — it's roughly **70% of the way** to official SkyDive right now:
 
 ## Roadmap & Contributing
 
-Seventy percent is here today. Help us finish the last thirty:
+Sixty percent is here today. Help us finish the remaining forty:
 
 - [ ] **Apple notarization** (remove the first-launch Gatekeeper prompt)
 - [ ] **Right-click and drag-and-drop actions**
