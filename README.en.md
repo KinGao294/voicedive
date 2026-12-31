@@ -1,197 +1,181 @@
-![VoiceDive: say it, your Mac does it](docs/poster.en.png)
+<div align="center">
 
-# VoiceDive: the open take on Skydive
+<a href="https://github.com/KinGao294/voicedive">
+  <img src="docs/poster.en.png" alt="VoiceDive: say it, your Mac does it" width="100%" />
+</a>
 
-Let go of the mouse. Just talk.
+<h1>VoiceDive</h1>
+<p><strong>The Open Take on SkyDive · Control Your Mac Hands-Free by Voice</strong></p>
 
-Press Q + Space once and leave the keyboard alone after that. You say it, your Mac does it.
+<p>
+  Let go of the mouse. Press <kbd>Q</kbd> + <kbd>Space</kbd> once (hold Q, tap Space), then just talk.<br />
+  <strong>No ChatGPT subscription required</strong> — connect OpenRouter and run for ~$0.20 an hour non-stop. <strong>It talks back, remembers your words, and even handles WeChat without crashing.</strong>
+</p>
 
-No ChatGPT plan. An hour of talking to it non-stop costs about 20 US cents.
+<p>
+  <a href="https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip"><img src="https://img.shields.io/badge/⬇️%20Download-VoiceDive.zip%20(~2%20MB)-0071E3?style=for-the-badge" alt="Download VoiceDive.zip" /></a>
+</p>
 
-**[Download](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip)** · [中文](README.md) · [What it does](#what-it-does) · [Side by side](#side-by-side) · [Install](#install) · [Questions](#questions)
+<p>
+  <a href="https://github.com/KinGao294/voicedive/releases/latest"><img src="https://img.shields.io/github/v/release/KinGao294/voicedive?style=flat-square&color=10B981" alt="Latest Release" /></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-0071E3?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" /></a>
+  <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.2%20%C2%B7%20Zero%20Deps-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2 Zero Dependencies" /></a>
+  <a href="https://openrouter.ai"><img src="https://img.shields.io/badge/Powered%20by-OpenRouter-6366F1?style=flat-square" alt="Powered by OpenRouter" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-0EA5E9?style=flat-square" alt="PolyForm Noncommercial 1.0" /></a>
+  <a href="https://github.com/KinGao294/voicedive/stargazers"><img src="https://img.shields.io/github/stars/KinGao294/voicedive?style=flat-square&color=F59E0B&logo=github" alt="GitHub Stars" /></a>
+</p>
 
-![Asking for a poem about the deep sea puts one into the document](docs/demo.gif)
+<p>
+  <a href="README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong>
+</p>
 
-<sub>Recorded on a real Mac. A few seconds of waiting were cut.</sub>
+<p>
+  <strong><a href="https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip">Download</a></strong> ·
+  <a href="#why-voicedive">vs. Official SkyDive</a> ·
+  <a href="#four-core-features">Core Features</a> ·
+  <a href="#real-cost-about-20-cents-an-hour">Cost Breakdown</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#personalization">Voice &amp; Memory</a> ·
+  <a href="#architecture--privacy">Architecture &amp; Privacy</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
-## How this started
+</div>
 
-OpenAI made Skydive. You talk to your computer and it gets on with things: opens apps, presses buttons, scrolls pages. You never touch the mouse.
+---
 
-I think it is brilliant.
+<div align="center">
 
-There is one awkward part. Most people have never been able to try it properly, because it needs ChatGPT Pro or Business Premium, and most people have neither.
+<img src="docs/demo.gif" alt="Live demo: asking for a poem about the deep sea puts one into the document" width="820" />
 
-What about those who do?
+<sub>Recorded on a real Mac: asking for a deep-sea poem writes it straight into the document (a few seconds of waiting were trimmed).</sub>
 
-I am one of them. The allowance runs out.
+</div>
 
-[By OpenAI's own estimate](https://openai.com/index/meet-skydive/), a whole week's allowance spent on Skydive lasts about 5 hours on Pro 100 and 10 hours on Pro 200. The time it spends listening and doing nothing counts too.
+---
 
-Five hours a week is 43 minutes a day. So before you open your mouth, you start to wonder whether this sentence is worth it.
+## Why VoiceDive
 
-That is a strange way to use something you talk to.
+OpenAI's [SkyDive](https://openai.com/index/meet-skydive/) is genuinely brilliant — you talk to your computer and it opens apps, clicks buttons, and browses pages without you touching a mouse. The catch? **Most people can't use it.** It's gated behind ChatGPT Pro or Business Premium, and even if you pay, [OpenAI's own estimate](https://openai.com/index/meet-skydive/) puts a full week's Pro 100 allowance at roughly **5 hours** (~**43 minutes/day**, counting idle listening time). Having to ration every sentence ruins the magic of talking to your Mac.
 
-So I made an open one.
+**VoiceDive** removes the paywall and fills in what was missing. Written in pure Swift with zero third-party dependencies, it runs on your own [OpenRouter](https://openrouter.ai) key with **no monthly subscription and no weekly cap**:
 
-## About 20 cents an hour
+| Feature | VoiceDive (Open Edition) | Official OpenAI SkyDive |
+| :--- | :--- | :--- |
+| **Access & Cost** | **No ChatGPT plan needed** — pay-as-you-go via OpenRouter, **~$0.20 / hour non-stop** ² | Requires ChatGPT Pro or Business Premium ¹ (~5–25 hrs/week cap) |
+| **WeChat Compatibility** | **Tested & stable**: opens WeChat, sends messages, and grabs red packets locally | Crashes on opening WeChat (tested by author) |
+| **Spoken Feedback** | **Talks back out loud** + on-screen text; customizable persona (default *"As you wish"* / *「奴才遵旨」*) | On-screen text only, silent |
+| **Visual Control Cue** | **Blue gradient glow ring** wraps the exact window being controlled | No clear active-window border cue |
+| **Persistent Memory** | **Local Markdown memory doc** — teach a word or habit once (*"Ouka = Orca"*), kept forever | Not mentioned by OpenAI |
+| **AI Agent Relay** | Built-in **zero-model relay to 26 AI agents** (Grok Bot, Codex, Claude, Cursor, etc.) | Not built for third-party agent delegation |
+| **Transparency** | **Full source code**, live usage stats, swap models via `defaults`, inspect safety gates | Closed black box |
+| **Overall Smarts** | ~70% of official (honest self-assessment — PRs welcome for the last 30%!) | Stronger |
+| **Platform** | macOS 26+ (Apple silicon) | macOS 26+, Windows |
 
-VoiceDive does not care which plan you have. Connect [OpenRouter](https://openrouter.ai) and it runs. You pay for what you use, with no monthly fee and no weekly limit.
+<sub>¹ Plus and Business Standard have a limited 1 hour/week trial through January 2, 2027. ² Worked out from 17 minutes of real, non-stop use (~590 model calls, 1.48M tokens, $0.057) at December 2026 prices; your OpenRouter bill is what counts. Official details checked December 31, 2026.</sub>
 
-How much is that really?
+---
 
-The small window has a clock that starts by itself. I kept it busy for 17 minutes, a hundred sentences or so. It made almost 600 model calls, used 1.48 million tokens and cost $0.057.
+## Four Core Features
 
-At that pace a full hour comes to about 20 cents.
+### 1. Full Hands-Free Mac Control — Lark, Browsers, AI Agents & Stable WeChat
 
-It gets sillier. From the first day of work to the moment I am writing this line, six days of poking at it all day long, every test I ran has cost $0.48 in total.
+Press <kbd>Q</kbd> + <kbd>Space</kbd> once (hold Q, tap Space) and leave your keyboard and mouse alone:
 
-And things like "Scroll down" never leave your Mac. Those are free.
+- **Everyday apps & browsing**: Open Chrome or Safari, scroll pages, ask questions about what's on screen, draft & send emails after your OK, book **Lark (Feishu)** meetings and send messages, or toggle macOS Dark Mode and volume.
+- **Boss other AI agents around (26 built-in agents, $0 model cost)**: Relay instructions word-for-word to **Grok Bot, Grok Build, Codex, Claude, Claude Code, Cursor, ChatGPT, Gemini, Kimi, DeepSeek, Orca**, and more — VoiceDive brings the agent forward, focuses its input box, types your prompt, and hits Return without calling a cloud model.
+  > 🎙️ *"Open Grok Bot"* → *"Find Codex"* → *"Ask it to build a cool web page with ten predictions for 2027"*
+  > You tell an AI to tell another AI, and watch Codex get to work.
+- **Stable WeChat control & instant red packets**: While official SkyDive crashes when opening WeChat, VoiceDive opens chats, sends messages, and includes a dedicated **zero-model red-packet fast path** (`RedPacket.swift`). Say *"Open the red packet"* (*"抢红包"*) and it locates the newest unopened packet, taps Open, and reads the amount out loud.
 
-## What it does
+> [!WARNING]
+> **Important note on WeChat automation**
+> WeChat enforces strict anti-automation policies, and some Mac users have reported being logged out. Use messaging and red-packet automation at your own discretion — **never test on a primary account you cannot afford to lose**.
 
-Something easy first.
+---
 
-Say "Open Google Chrome" and it opens. Say "Scroll down" and the page moves. If you come across a very odd fish, ask "How does this fish lure its prey?" It looks at the screen and tells you, out loud, about the glowing rod on its head.
+### 2. Custom Spoken Replies — It Talks Back Instead of Staying Silent
 
-Now something harder.
+Official SkyDive replies silently with text on screen. If you spoke out loud, your Mac should answer back.
 
-"Open my mail."
+Powered by native macOS `AVSpeechSynthesizer` (`Mouth.swift`) with launch warm-up, **echo cancellation**, and **barge-in** (it stops speaking the instant you start talking):
+- Immediately acknowledges commands aloud and speaks the outcome when finished — no need to stare at the screen;
+- Questions skip the acknowledgment and go straight to the spoken answer;
+- **Built-in personality out of the box**: responds with **"As you wish"** in English, and the iconic imperial-servant **"奴才遵旨"** (*"Your servant obeys"*) in Chinese;
+- **Change its catchphrase or mute voice on the fly**: say *"From now on say Yes, boss"* (or *"Aye aye, captain"*, *"遵命，董事长"*, or anything you like) and it switches immediately. Need quiet? Say *"Turn off spoken replies"* — a red loudspeaker icon appears on the strip; click it or say *"Talk to me"* to bring the voice back.
 
-"Write my client a New Year mail, thank them for this year, you choose the subject."
+---
 
-It picks a subject, writes the whole mail, puts it in front of you and waits.
+### 3. Blue Gradient Glow Ring — See Exactly What the AI Is Controlling
 
-"Looks good, send it."
+Watching a Mac click and type on its own feels unsettling when you can't tell which window it owns.
 
-Gone.
+VoiceDive's `Glow.swift` renders a **rotating blue gradient glow ring** along the inside edge of whichever window it is actively controlling:
+- **Dynamic, corner-matched perimeter**: Deep blue → sky → ice blue conic gradient that breathes smoothly while acting and fades out the moment it stops;
+- **Precision engineering**: Samples the active window's real corner radius via `ScreenCaptureKit`, passes clicks straight through (`ignoresMouseEvents`), never steals focus, stays invisible to VoiceDive's own screen capture, and honors macOS Reduce Motion;
+- **Native Liquid Glass HUD**: Built with macOS 26 `.glassEffect`, collapsing to a compact pill when idle, showing live **session time, tokens, and spend** during a session, and adapting automatically to Light and Dark Mode.
 
-Lark works the same way. "Book a Lark meeting tomorrow from four to five" and the event is there, saved. "Tell Sam we meet at ten tomorrow" and it finds the person, types and sends.
+---
 
-The next one is my favourite. It can boss other AIs around.
+### 4. Persistent Memory Document — Teach It Once, Never Repeat Yourself
 
-"Open Grok Bot."
+Speech recognition constantly mangles niche app names — like turning **Orca** into *"Ouka"* (「欧卡」) or **Grok Bot** into *"rock bot"*. With VoiceDive, you fix it once:
 
-"Find Codex."
+> 🎙️ *"Remember, when I say Ouka I mean Orca"* (Chinese: *「请记住，我语音让你打开欧卡时是 Orca」*)
+> 🔊 *"Got it: Ouka means Orca"*
 
-"Ask it to build a cool web page with ten predictions for 2027."
+From that moment on, saying *"Open Ouka"* resolves straight to **Orca** before anything runs — never again launching the wrong app or searching for Euro Truck Simulator.
 
-It goes in, finds Codex and passes your words on, and Codex gets to work. You tell an AI to tell an AI.
+- **Plain, editable local Markdown**: Stored at `~/Library/Application Support/VoiceDive/Memory.md` (or `记忆.md`). Open it in any editor; **changes take effect on your very next sentence**.
+- **Smart phonetic matching**: Includes toneless pinyin & homophone matching for Chinese and whole-word boundary matching for English (`Notebook.swift`).
+- **Remembers habits & pacing too**: Teach preferences (*"Remember …"*), remove entries (*"Forget …"*), or tune wait patience (*"Let me finish"* / *"Respond faster"*).
 
-WeChat works too: open a chat, send a message, open a red packet. When I tried that with the official Skydive, opening WeChat made it crash.
+---
 
-> One serious note about WeChat. It is strict about automation, and some Mac users have recently reported being logged out. Decide for yourself, and never try it with an account you cannot afford to lose.
+## Real Cost: About 20 Cents an Hour
 
-## It talks back
+VoiceDive splits every utterance across three lanes — **Local Zero-Cost**, **Fast Brain**, and **Slow Brain** — so you only pay OpenRouter when reasoning is genuinely needed:
 
-Skydive answers with text on the screen.
+- **Measured non-stop session**: With the built-in session clock running, 17 minutes of continuous talking (~100 commands, nearly 600 model calls, 1.48M tokens) cost **$0.057** — roughly **$0.20 per hour** of non-stop heavy use.
+- **Six full days of heavy development & testing**: **$0.48 USD total**.
+- **Frequent actions cost $0**: *"Scroll down"*, *"Back to top"*, *"Open WeChat"*, *"Switch to dark mode"*, *"Open the red packet"*, *"Tell Codex …"*, teaching words, and changing catchphrases all run 100% locally.
+- **Live clock & daily statistics**: The HUD displays live **session duration, tokens, and spend**, while **`Statistics`** in the menu bar tracks **Today**, **Last 7 Days**, and **All Time** (numbers only, stored locally on your Mac).
 
-I kept feeling that something was missing. I said it out loud. The least you can do is say something back.
+---
 
-So VoiceDive speaks. It says a short word when it hears you, and one sentence when the job is done. You don't have to watch the screen.
+## Quick Start
 
-In English it says "As you wish". In Chinese it says 奴才遵旨, which is what a palace servant says to the emperor.
+### Prerequisites
 
-If that is too much for you, tell it "From now on say *Yes, boss*" and it will. Any phrase you like works.
+- **Apple silicon Mac** (M-series)
+- **macOS 26** or later
 
-For some quiet, say "Turn off spoken replies". A red loudspeaker shows up on the strip; click it, or say "Talk to me", and the voice is back.
+### Option 1: Let Your AI Agent Install It (Easiest)
 
-## The blue glow means it is working
-
-A computer that moves by itself, somewhere, is a little unnerving when you can't tell where.
-
-So the window it is working in gets a soft blue glow around the edge. When it stops, the light goes out.
-
-The first version glowed orange. It was ugly.
-
-## Teach it once
-
-I use an app called Orca, and speech recognition kept writing down something else.
-
-So you teach it: "Remember, when I say Oscar I mean Orca."
-
-From then on "Open Oscar" opens Orca, and you never have to say it again.
-
-It keeps all this in one document on your own Mac. You can open it, read it and change it. Names, habits and preferences all work.
-
-The same mistake does not happen twice, which is more than I can say for myself.
-
-## The stupid things it did
-
-This is starting to sound like bragging, so let me take it down a notch.
-
-At the beginning it was properly stupid.
-
-I said "Scroll down" and it sat there.
-
-I was halfway through a sentence and it was already answering.
-
-I asked it to do something and it waited for me to nod.
-
-And for a while, when I talked to it, it would put this on the screen: "Not meant for me, ignoring."
-
-Who else would I be talking to???
-
-All of that is fixed. It lets you finish, then it acts, without asking for a nod. Say "Stop" and it stops at once.
-
-But I won't pretend. It is not as clever as the official one. From my own use I would call it 70 percent of the way there. It sometimes clicks a little off, mostly in apps such as WeChat that don't say where their buttons are. It can't right-click or drag yet.
-
-I have no idea how long the other 30 percent would take me alone.
-
-So it is out in the open. Come and help.
-
-## Side by side
-
-| | Skydive | VoiceDive |
-|---|---|---|
-| Who can use it | ChatGPT Pro and Business Premium ¹ | Anyone with an OpenRouter account |
-| How long | About 5 to 25 hours a week, by plan | No limit |
-| Cost | The monthly plan | About $0.20 an hour, non-stop ² |
-| How it answers | On-screen text | **Out loud** and on screen, in words you choose |
-| Learning your words | Not mentioned by OpenAI | **A memory document**: teach it once |
-| Opening WeChat | Crashes (when I tried it) | Opens it, sends messages, opens red packets |
-| Cleverness | Better | About 70 percent (my own impression) |
-| System | macOS 26 or later, Windows | macOS 26 or later, Apple silicon |
-| Code | Closed | Public, change what you like |
-
-<sub>¹ Plus and Business Standard have a trial of one hour a week until January 2, 2027. ² Worked out from 17 minutes of real, non-stop use (about 590 model calls, $0.057) at December 2026 prices. Your OpenRouter bill is what counts. Facts about Skydive were checked on December 31, 2026.</sub>
-
-## Install
-
-**Let your agent do it.**
-
-Open whichever agent you already have, be it Codex, Claude Code, Cursor or Grok Bot, as long as it can run commands on your Mac, and tell it:
+Open any agent that can run commands on your Mac — **Codex, Claude Code, Cursor, Grok Bot**, etc. — and tell it:
 
 ```text
 Install VoiceDive for me, following INSTALL.md in https://github.com/KinGao294/voicedive
 ```
 
-It downloads the app, checks the signature, puts it into Applications and opens it. Three things are left that no agent can do for you:
+It downloads the latest release, verifies the author's Developer ID signature, copies `VoiceDive.app` into Applications, and opens it (normally skipping the first-launch Gatekeeper prompt). To update later, tell your agent the same sentence again.
 
-1. Allow the microphone, screen recording and accessibility.
-2. Connect OpenRouter: one click, then sign in and approve in your browser. You can also paste a key. It is stored only in this Mac's keychain. Your account needs a small balance.
-3. Press **Q + Space**: hold Q, tap Space. Then talk.
+### Option 2: Download Directly (~2 MB, No Xcode Needed)
 
-You need a Mac with **Apple silicon and macOS 26**. To update, tell your agent the same thing again.
-
-**Rather download it yourself?**
-
-1. **[Download VoiceDive.zip](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip)**, a little over 2 MB.
-2. Unpack it, drag VoiceDive into Applications and open it.
-3. macOS stops it the first time. Go to System Settings › Privacy & Security, scroll down and click Open Anyway. It won't stop this version again.
-
-Why the stop? The app carries my developer signature, but Apple has not notarised it yet. Installing through an agent normally skips this step.
+1. **[Download VoiceDive.zip](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip)** (~2 MB).
+2. Unzip it, drag `VoiceDive.app` into Applications, and open it.
+3. On first launch, macOS will stop it once: open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway**. It won't prompt again for this version. *(Signed with the author's Developer ID; Apple notarization is still pending.)*
 
 <details>
-<summary>Two more ways: one command, or from source</summary>
+<summary><strong>Two more ways: one-line command or build from source</strong></summary>
 
-**One command.** Open Terminal, paste, press Return:
+**One-line terminal install / update:**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/KinGao294/voicedive/main/scripts/install.sh | sh
 ```
 
-**From source.** Install Xcode 26 from the App Store, open it once and let it finish setting up. Then:
+**Build from source** (install **Xcode 26** from the App Store and open it once first):
 
 ```sh
 git clone https://github.com/KinGao294/voicedive.git
@@ -200,79 +184,207 @@ scripts/bundle.sh
 open build/VoiceDive.app
 ```
 
+> Want a local `.dmg`? Run `scripts/package.sh --local`. See [docs/development.md](docs/development.md) for signing and notarization details.
+
 </details>
 
-Say "Goodbye" when you are done.
+### 3-Step First-Run Setup
 
-> This is an early version, and it really moves the mouse, types and clicks. Try it first in windows that do not matter.
+1. **Grant 3 macOS permissions**: `Microphone` (on-device speech recognition), `Screen & System Audio Recording` (reads window UI; click **Reopen** once toggled), and `Accessibility` (clicks, types, scrolls, and detects `Q + Space`).
+2. **Connect OpenRouter**: Click **Connect in the Browser** for one-click OAuth, or click **I already have a key** to paste your `sk-or-…` key (stored exclusively in macOS Keychain; a small OpenRouter balance is required).
+3. **Press <kbd>Q</kbd> + <kbd>Space</kbd> (hold Q, tap Space) and talk!** Say *"Goodbye"* or press the shortcut again to end the session.
 
-## Try these first
+> [!NOTE]
+> VoiceDive is an early release that really moves your mouse, clicks, and types. Try it first in windows that don't matter.
 
-| You say | It does |
-|---|---|
-| Open Google Chrome / Scroll down / Back to top | Opens apps, scrolls pages |
-| How does this fish lure its prey? | Reads the screen and answers aloud |
-| Write my client a New Year mail, you choose the subject | Writes it in Gmail and waits for "Send it" |
-| Book a Lark meeting tomorrow from four to five | Creates and saves the event |
-| Tell Codex to build a page about next year's trends | Passes your words on to Codex |
-| Switch to dark mode | Turns the whole Mac dark |
-| Stop | Stops at once |
+### Try These First
 
-## Questions
+| You say | VoiceDive does | Cloud cost |
+| :--- | :--- | :---: |
+| *"Open Google Chrome"* / *"Scroll down"* / *"Back to top"* | Launches apps and scrolls smoothly | Free (local) |
+| *"Switch to dark mode"* | Switches your Mac to Dark appearance | Free (local) |
+| *"Write my client a New Year mail, you choose the subject"* | Drafts subject & body in mail, waits for *"Send it"* | Fractions of a cent |
+| *"Book a Lark meeting tomorrow from four to five"* | Creates and saves the calendar event | Fractions of a cent |
+| *"Tell Codex to build a page about 2027's top trends"* | Brings Codex forward and delivers your prompt | Free (local) |
+| *"Open the red packet"* | Switches to WeChat, opens the latest packet, reads amount | Free (local) |
+| *"Remember, when I say Ouka I mean Orca"* | Saves to local memory doc; *"Open Ouka"* opens Orca | Free (local) |
+| *"From now on say Yes, boss"* | Updates your spoken reply persona on the spot | Free (local) |
+| *"Stop"* | Halts all actions and speech immediately | Free (local) |
 
-**Nothing happens when I press Q + Space.**
-Check the accessibility permission first; without it the app can't notice the keys. If you have just been typing, wait half a second, or it takes the keys for more typing. It doesn't work in password fields either, because macOS shows those keys to no app. The play button in the small window always works.
+---
 
-**Q is a letter. Won't typing set it off?**
-Not normal typing. Both keys have to be down together for a moment. Other keys only tell it that you are typing; they are not recorded and not sent anywhere.
+## Personalization
 
-**What if it does the wrong thing?**
-Say "Stop" or press Esc twice. It also steps aside when you touch the mouse or keyboard.
+### 1. Customize Your Spoken Reply Persona (3 Ways)
 
-**Where do I see what I have spent?**
-It's in the small window. A clock runs from the moment a session starts until you close it, next to the tokens and money of that session. For totals, open Statistics in the menu bar icon: today, the last 7 days and all time. Only figures are kept, and only on your Mac.
+By default VoiceDive replies with **"As you wish"** (or **「奴才遵旨」** in Chinese). Switch it to **"Yes, boss"**, **"Aye aye, captain"**, or any phrase (up to 30 characters in English / 12 in Chinese):
 
-The bill can be a little higher, because requests dropped half way are not counted; OpenRouter has the exact figure. Fixed phrases such as "Scroll down" run on your Mac and cost nothing.
+- **By voice**: Say *"From now on say Yes, boss"* or *"Change As you wish to Aye aye, captain"*. Want silence? Say *"Turn off spoken replies"*; click the red loudspeaker on the HUD or say *"Talk to me"* to resume.
+- **From the menu bar**: Click the VoiceDive menu-bar icon → **`Answers With “As you wish”`** → pick a preset (`As you wish`, `Yes, boss`, `Aye aye, captain`, `On it`, `OK`) or click **`Something Else…`**. You can also toggle **`Spoken Replies`** directly in the menu.
+- **In the memory document**: Add `- Acknowledge with: Yes, boss` under `## Manner`.
 
-**Will it send or delete things on its own?**
-It sends, deletes or pays only when you say so. For more caution, turn on "Ask Before Sending, Deleting or Paying" in the menu.
+### 2. Edit Your Persistent Memory Document
 
-**What can't it do yet?**
-- Right-click or drag.
-- Aim reliably in apps such as WeChat that do not describe their buttons, because it has to read the text on the screen.
-- Tell your voice from someone else's, or from a video. Say "Mute" to pause listening.
-- English is new and less tested than Chinese.
-- It watches the screen during a session, which uses power.
+- **Location**: `~/Library/Application Support/VoiceDive/Memory.md` (or `记忆.md` if created in Chinese)
+- **Quick access**: Click **`Memory Document…`** in the menu bar, or say *"Open memory"*.
+- **Example format** (plain Markdown, hot-reloaded on your next utterance):
 
-## Privacy
+```markdown
+# VoiceDive’s memory
 
-**Stays on this Mac:** recordings, speech recognition, the picture of your screen, text recognition, spoken replies, and the log, which holds timings and counts but no content.
+You can edit this document; changes take effect with your next sentence. Say “Remember …” to add a line and “Forget …” to remove one.
+Everything here is sent along whenever a model is asked, so do not write passwords in it.
 
-**Sent to models on OpenRouter** (when what you say is not a fixed phrase):
+## Words (heard = correct)
+- Ouka = Orca
+- rock bot = Grok Bot
 
-- What you said, and the last few exchanges
-- Buttons and text in the current window, **including chats**, and a picture of that window when one is needed
-- The app names and titles of other windows
-- The memory document
+## Things to remember
+- Weekly updates go to the Product channel
 
-It does not read, send or operate password managers, the keychain or system permission windows, and it does not type into password boxes. Text on the screen is treated as material, never as instructions.
+## Manner
+- Acknowledge with: Yes, boss
+- Pause: 1.0 s
+```
 
-The memory document is plain text in `~/Library/Application Support/VoiceDive/`. Do not write passwords in it. These rules lower the risk. They do not remove it.
+> Tune speech pacing by voice too: say *"Let me finish"* if it cuts you off, or *"Respond faster"* if you want snappier turnaround (adjusts `Pause` between 0.4 s and 3.0 s).
 
-## Help finish it
+### 3. Swap Fast / Slow Models
 
-Seventy percent of the way is where I leave it for now.
+Override default OpenRouter models anytime via `defaults`:
 
-If something annoys you, open an issue and complain. If you write code, change it and send a pull request. If you don't, tell me which sentence it misunderstood or which app it clicked wrong. That helps a lot.
+```sh
+defaults write dev.voicedive.app fastModels -array "model-one" "model-two"
+defaults write dev.voicedive.app slowModel "model-name"
+```
 
-The [development notes](docs/development.md) (in Chinese) cover how it works, other models, tests and packaging. Please leave real screen content and chats out of your reports.
+---
 
-Saying a thing and watching the computer do it is a real joy. I don't want that to belong only to people who can pay for a plan.
+## Architecture & Privacy
 
-Let go of the mouse and try it.
+### Three-Lane Engine (Pure Swift · Zero Third-Party Dependencies)
+
+```text
+Microphone (Ear) ──▶ On-device ASR ──▶ Memory Correction (Notebook)
+                                             │
+     Fixed Phrases / Red Packets / Relay ────┼──▶ $0 Local Execution (instant)
+                                             │
+     General Requests ──▶ Fast Brain (OpenRouter decider, dual-route race) ──▶ Confident → Act
+                         Slow Brain (Multimodal LLM for Q&A, writing, multi-step)
+                                             │
+                        Local Safety Gate (Gate) ──▶ Input (Hands) + Glow Ring (Glow) + TTS (Mouth)
+```
+
+| Module / Role | Details |
+| :--- | :--- |
+| **`Sources/DiveCore`** | UI-independent core with unit tests: fixed phrases (`Reflex`), AI relay (`Relay`), red packets (`RedPacket`), safety rules (`Gate`), memory & phonetic correction (`Notebook`), `Q + Space` timing detector (`Chord`), usage ledger (`Usage`), candidate ranking, and endpointing |
+| **`Sources/VoiceDive`** | Native macOS app: `Eyes`, `Ear`, `Brain`, `Hands`, `Mouth`, `Glow`, `HUD` (Liquid Glass strip + live clock/tokens/cost), `Welcome`, `Link` (OpenRouter PKCE OAuth), and `Agent` |
+| **Default Fast Brain** | `perplexity/guardian-1-decider` (fallbacks: `nvidia/nemotron-3.5-decision-8b`, `cloudflare/clef-flash`, `subquadratic/subq-snap-1.3`) |
+| **Default Slow Brain** | `qwen/qwen3.8-flash` |
+
+See **[docs/development.md](docs/development.md)** (Chinese) for rehearsals (`scripts/rehearse.sh`), benchmarks (`bench/decide.py`), UI gallery snapshots, and notarization scripts.
+
+### Privacy & Local Safety Gate
+
+| Scope | What's Included |
+| :--- | :--- |
+| **Stays on your Mac** | Audio recordings, on-device speech recognition, OCR & screen stream, spoken TTS replies, timings-only log (`~/Library/Logs/VoiceDive.log`), numeric daily usage stats (`~/Library/Application Support/VoiceDive/usage.json`), OpenRouter API key (macOS Keychain) |
+| **Sent to OpenRouter (non-local commands only)** | Your spoken text and recent turns, buttons/text in the active window (**including chats**, plus a screenshot when visual lookup is needed), titles of other windows, and your memory document |
+
+**Hardcoded local safety rules (`Gate.swift` — models cannot override them):**
+- **Password managers & secure fields off-limits**: 1Password, Bitwarden, Apple Passwords, Keychain Access, KeePassXC, LastPass, Dashlane, Enpass, and system auth dialogs are never read, sent, or operated; password fields never receive keystrokes; secrets are refused by the memory doc.
+- **Consequential actions gated**: Sending, deleting, paying, logging out, or running terminal commands only proceed when **your own words** explicitly ask for them (or enable **`Ask Before Sending, Deleting or Paying`** in the menu bar for explicit confirmation).
+- **Prompt-injection resistant**: On-screen text is treated strictly as data, never as instructions, and cannot alter memory. Existing text in an input box is never overwritten.
+- **Instant human takeover**: Say *"Stop"*, double-tap <kbd>Esc</kbd>, or **simply touch your mouse or keyboard** — VoiceDive halts immediately.
+
+> The memory document is stored in plain text on disk — never write passwords in it. These rules lower risk; they do not eliminate it.
+
+---
+
+## FAQ
+
+<details>
+<summary><strong>Nothing happens when I press Q + Space.</strong></summary>
+
+1. Check the **Accessibility** permission first — VoiceDive needs it to watch for the shortcut;
+2. If you just finished typing, wait half a second before pressing `Q + Space`, or it assumes you are still typing;
+3. It won't fire while the cursor is inside a password field (macOS hides those keys from all apps);
+4. The play button in the small VoiceDive window (or **Start Talking** in the menu bar) always works.
+
+</details>
+
+<details>
+<summary><strong>Q is a letter — won't normal typing set it off?</strong></summary>
+
+No. `Chord.swift` distinguishes deliberate `Q + Space` from ordinary typing by timing: both keys must be down together briefly (or hold Q and tap Space). Normal typing — including pinyin `q` + Space — passes straight through untouched. Other keys are only used to detect whether you're typing; they are **never recorded or sent anywhere**.
+
+</details>
+
+<details>
+<summary><strong>What if it mishears me or clicks the wrong thing?</strong></summary>
+
+Stop it instantly by saying **"Stop"**, pressing <kbd>Esc</kbd> twice, or touching your mouse/keyboard (it immediately yields and waits for *"Continue"*). If a specific app name is repeatedly misheard, teach it once: *"Remember, when I say X I mean Y"*.
+
+</details>
+
+<details>
+<summary><strong>Which AI agents are supported out of the box?</strong></summary>
+
+26 built-in agents: **Claude, Claude Code, ChatGPT, Codex, Cursor, Gemini, Gemini CLI, Grok, Grok Bot, Grok Build, Kimi, Doubao (豆包), DeepSeek, Qwen (通义千问), Yuanbao (腾讯元宝), Perplexity, GitHub Copilot, Windsurf, Trae, Kiro, Antigravity, OpenCode, Manus, Orca, Warp, and Zed**. For agents inside a terminal or browser tab, bring that window to the front and say *"Tell it to …"*.
+
+</details>
+
+<details>
+<summary><strong>Where can I see my session time, tokens, and spend?</strong></summary>
+
+Right in the floating HUD — a live clock starts when a session begins alongside tokens and spend for that session. For totals (**Today**, **Last 7 Days**, **All Time**), open **`Statistics`** from the menu-bar icon. Only numbers are stored, locally on your Mac.
+*(Your OpenRouter bill can be slightly higher because cancelled in-flight requests aren't counted locally; local commands like "Scroll down" or "Tell Codex …" cost $0.)*
+
+</details>
+
+<details>
+<summary><strong>Honestly, what can't it do well yet?</strong></summary>
+
+No hype — it's roughly **70% of the way** to official SkyDive right now:
+- No **right-click** or **drag-and-drop** yet;
+- Apps like WeChat that don't expose Accessibility button trees rely on OCR and can occasionally click slightly off;
+- Nearby voices or playing videos can be picked up as commands (say *"Mute"* or click the mic button to pause);
+- English support is newer and less battle-tested than Chinese;
+- Continuous screen observation during active sessions uses battery.
+
+</details>
+
+---
+
+## Roadmap & Contributing
+
+Seventy percent is here today. Help us finish the last thirty:
+
+- [ ] **Apple notarization** (remove the first-launch Gatekeeper prompt)
+- [ ] **Right-click and drag-and-drop actions**
+- [ ] **Higher click precision in OCR-heavy apps (WeChat, Electron)**
+- [ ] **Better background-voice rejection & lower session power draw**
+- [ ] **Expanded English voice command testing**
+
+Open an issue if something annoys you, send a PR if you write Swift, or simply report which sentence it misunderstood or which app it misclicked — real-world failure reports are gold. *(Please strip real screen content and private chats before posting.)*
+
+> Saying a sentence and watching your Mac get it done is a genuine joy.
+> It shouldn't belong only to people paying for top-tier plans.
+> **Let go of the mouse and try it.**
+
+---
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE): free for personal use, study, research, schools and charities. You may change and share it, **but not use it commercially**. Because of that limit it is not "open source" as the Open Source Initiative defines it.
+Licensed under **[PolyForm Noncommercial 1.0.0](LICENSE)**:
+- **Free** for personal use, study, research, schools, and charitable organizations;
+- You may inspect, modify, and share the source code, **but not use it commercially**.
+- Because of this non-commercial restriction, it is not "open source" as defined by the Open Source Initiative (OSI).
 
-An independent project, not affiliated with OpenAI. Skydive is a product of OpenAI.
+<sub>An independent project, not affiliated with OpenAI. SkyDive is a product of OpenAI.</sub>
+
+---
+
+<div align="center">
+  <strong>Enjoying VoiceDive? Drop a ⭐ Star so more Mac users can go hands-free!</strong>
+</div>
