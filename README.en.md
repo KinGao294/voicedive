@@ -18,7 +18,7 @@
 
 <p>
   <a href="https://github.com/KinGao294/voicedive/releases/latest"><img src="https://img.shields.io/github/v/release/KinGao294/voicedive?style=flat-square&color=10B981" alt="Latest Release" /></a>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-0071E3?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" /></a>
+  <a href="#up-and-running-in-3-minutes"><img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-0071E3?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.2%20%C2%B7%20Zero%20Deps-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2 Zero Dependencies" /></a>
   <a href="https://openrouter.ai"><img src="https://img.shields.io/badge/Powered%20by-OpenRouter-6366F1?style=flat-square" alt="Powered by OpenRouter" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-0EA5E9?style=flat-square" alt="PolyForm Noncommercial 1.0" /></a>
@@ -34,7 +34,7 @@
   <a href="#why-voicedive">vs. Official SkyDive</a> ·
   <a href="#four-core-features">Core Features</a> ·
   <a href="#real-cost-about-20-cents-an-hour">Cost Breakdown</a> ·
-  <a href="#quick-start">Quick Start</a> ·
+  <a href="#up-and-running-in-3-minutes">3-Minute Install</a> ·
   <a href="#personalization">Voice &amp; Memory</a> ·
   <a href="#architecture--privacy">Architecture &amp; Privacy</a> ·
   <a href="#faq">FAQ</a>
@@ -143,28 +143,39 @@ VoiceDive splits every utterance across three lanes — **Local Zero-Cost**, **F
 
 ---
 
-## Quick Start
+## Up and Running in 3 Minutes
 
-### Prerequisites
+### Step 1: Give your agent one sentence
 
-- **Apple silicon Mac** (M-series)
-- **macOS 26** or later
-
-### Option 1: Let Your AI Agent Install It (Easiest)
-
-Open any agent that can run commands on your Mac — **Codex, Claude Code, Cursor, Grok Bot**, etc. — and tell it:
+Open any AI agent you already have: **Grok Bot, Codex, Antigravity, Claude Code, Orca** or another one that can run commands on your Mac. Send it this:
 
 ```text
-Install VoiceDive for me, following INSTALL.md in https://github.com/KinGao294/voicedive
+Install VoiceDive for me and follow this guide to the end: https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
 ```
 
-It downloads the latest release, verifies the author's Developer ID signature, copies `VoiceDive.app` into Applications, and opens it (normally skipping the first-launch Gatekeeper prompt). To update later, tell your agent the same sentence again.
+If it asks whether it may run a command, say yes. It downloads the app, checks the developer signature, puts it into Applications and opens it.
 
-### Option 2: Download Directly (~2 MB, No Xcode Needed)
+### Step 2: Click through the setup window
 
-1. **[Download VoiceDive.zip](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip)** (~2 MB).
-2. Unzip it, drag `VoiceDive.app` into Applications, and open it.
-3. On first launch, macOS will stop it once: open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway**. It won't prompt again for this version. *(Signed with the author's Developer ID; Apple notarization is still pending.)*
+No agent can do these for you:
+
+1. **Allow three permissions**: `Microphone`, `Screen & System Audio Recording` and `Accessibility`. After turning on screen recording, click **Reopen** in the window.
+2. **Connect OpenRouter**: click **Connect in the Browser**, sign in and approve. If you have a key, click **I already have a key** and paste it. It is stored only in this Mac's keychain. Your account needs a small balance.
+
+### Step 3: Talk
+
+**Hold <kbd>Q</kbd>, tap <kbd>Space</kbd>, and speak.** Say *"Goodbye"* or press Q + Space again to finish.
+
+> You need a Mac with **Apple silicon and macOS 26 or later**. To update, send your agent the sentence from step 1 again.
+
+<details>
+<summary><strong>No agent at hand? Download it yourself</strong></summary>
+
+1. **[Download VoiceDive.zip](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip)**, a little over 2 MB.
+2. Unpack it, drag `VoiceDive.app` into Applications and open it.
+3. macOS stops it the first time. Go to **System Settings › Privacy & Security**, scroll down and click **Open Anyway**. It won't stop this version again. The app carries the author's Developer ID signature; Apple has not notarised it yet.
+
+</details>
 
 <details>
 <summary><strong>Two more ways: one-line command or build from source</strong></summary>
@@ -187,12 +198,6 @@ open build/VoiceDive.app
 > Want a local `.dmg`? Run `scripts/package.sh --local`. See [docs/development.md](docs/development.md) for signing and notarization details.
 
 </details>
-
-### 3-Step First-Run Setup
-
-1. **Grant 3 macOS permissions**: `Microphone` (on-device speech recognition), `Screen & System Audio Recording` (reads window UI; click **Reopen** once toggled), and `Accessibility` (clicks, types, scrolls, and detects `Q + Space`).
-2. **Connect OpenRouter**: Click **Connect in the Browser** for one-click OAuth, or click **I already have a key** to paste your `sk-or-…` key (stored exclusively in macOS Keychain; a small OpenRouter balance is required).
-3. **Press <kbd>Q</kbd> + <kbd>Space</kbd> (hold Q, tap Space) and talk!** Say *"Goodbye"* or press the shortcut again to end the session.
 
 > [!NOTE]
 > VoiceDive is an early release that really moves your mouse, clicks, and types. Try it first in windows that don't matter.

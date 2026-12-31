@@ -1,6 +1,10 @@
 # Installing VoiceDive with an AI agent
 
-This page is written for the agent. If you are a person, tell your agent: "Install VoiceDive for me, following INSTALL.md in https://github.com/KinGao294/voicedive".
+This page is written for the agent. If you are a person, open any AI agent that can run commands on your Mac and tell it:
+
+> Install VoiceDive for me and follow this guide to the end: https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
+
+> 帮我自动化安装 VoiceDive，照着这份说明一步步做完：https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
 
 VoiceDive is a menu-bar app for macOS that lets its user control the Mac by voice.
 
@@ -18,11 +22,17 @@ You are welcome to read [the script](scripts/install.sh) first. It downloads the
 
 The last lines say how it went: `INSTALLED`, `UP TO DATE`, or `NOT INSTALLED` with the reason.
 
-Run it outside a sandbox: it writes to `/Applications` and opens an app.
+It takes about ten seconds and finds the proxy in System Settings by itself.
+
+It needs the network, writes to `/Applications` and opens an app. If your commands run in a sandbox that forbids this, ask the user to allow this one command.
+
+If you cannot run commands on the user's Mac at all, for example as a chat window or an agent in the cloud, say so. Give them the [download](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip) and these steps: unpack it, drag VoiceDive into Applications, open it, and if macOS stops it, choose System Settings > Privacy & Security > Open Anyway.
 
 ## 3. Hand over to the user
 
-Three things only the user can do. Tell them in their language, one step at a time, and wait:
+After an update, or `UP TO DATE`, everything is still set up: say so and stop here.
+
+After a first installation the setup window is open, and three things are left that only the user can do. Finish by telling them these, in their language:
 
 1. **Permissions.** The setup window asks for the microphone, screen recording and accessibility. The user turns each one on in System Settings.
 2. **OpenRouter.** The user clicks the button in the setup window, signs in and approves in the browser. The account needs a small balance; an hour of non-stop use costs roughly $0.20.

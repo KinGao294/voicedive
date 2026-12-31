@@ -18,7 +18,7 @@
 
 <p>
   <a href="https://github.com/KinGao294/voicedive/releases/latest"><img src="https://img.shields.io/github/v/release/KinGao294/voicedive?style=flat-square&color=10B981" alt="Latest Release" /></a>
-  <a href="#快速上手"><img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-0071E3?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" /></a>
+  <a href="#3-分钟安装与启动"><img src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-0071E3?style=flat-square&logo=apple&logoColor=white" alt="macOS 26+ Apple Silicon" /></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.2%20%C2%B7%20Zero%20Deps-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.2 Zero Dependencies" /></a>
   <a href="https://openrouter.ai"><img src="https://img.shields.io/badge/Powered%20by-OpenRouter-6366F1?style=flat-square" alt="Powered by OpenRouter" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0-0EA5E9?style=flat-square" alt="PolyForm Noncommercial 1.0" /></a>
@@ -34,7 +34,7 @@
   <a href="#为什么选-voicedive">对比官方版</a> ·
   <a href="#四大核心功能">四大核心功能</a> ·
   <a href="#真实成本一小时约一块五">成本账单</a> ·
-  <a href="#快速上手">快速安装</a> ·
+  <a href="#3-分钟安装与启动">3 分钟安装</a> ·
   <a href="#个性化配置">语音人设与记忆</a> ·
   <a href="#架构与隐私">架构与隐私</a> ·
   <a href="#常见问题">FAQ</a>
@@ -145,28 +145,39 @@ VoiceDive 采用「**本地零成本通道 + 快脑决策模型 + 慢脑多模�
 
 ---
 
-## 快速上手
+## 3 分钟安装与启动
 
-### 环境要求
+### 第一步：把这句话丢给你的 Agent
 
-- **Apple 芯片 Mac**（M 系列）
-- **macOS 26** 或更高版本
-
-### 方式一：让你的 AI Agent 一句话帮你装（最省事）
-
-都用上 Agent 了，没道理还自己敲命令。打开 **Codex、Claude Code、Cursor、Grok Bot** 等任意能在本地跑命令的 Agent，把这句话丢给它：
+打开你手头任意一个 AI Agent，**Grok Bot、Codex、Antigravity、Claude Code、Orca** 都行，能在你这台 Mac 上运行命令就可以。把下面这句话发给它：
 
 ```text
-帮我装 VoiceDive，照着 https://github.com/KinGao294/voicedive 里的 INSTALL.md 做。
+帮我自动化安装 VoiceDive，照着这份说明一步步做完：https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
 ```
 
-它会自动下载最新版本、核对作者开发者签名、装入「应用程序」并打开（且通常不会触发首次拦截）。以后要更新，再说同一句话即可。
+它问你能不能运行命令，点允许。下载、核对开发者签名、放进「应用程序」、打开，全是它的事。
 
-### 方式二：直接下载安装包（2 MB 出头，免 Xcode）
+### 第二步：照着弹出的窗口点几下
 
-1. 点击下载：**[VoiceDive.zip](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip)**（仅 2 MB 出头）。
+这几下 Agent 替不了你，得本人来：
+
+1. **允许三项权限**：`麦克风`、`录屏与系统录音`、`辅助功能`。录屏勾好以后，点窗口里的「重新打开」。
+2. **连接 OpenRouter**：点「在浏览器里连接」，登录并授权。已经有密钥的，点「我已经有密钥」直接粘贴。密钥只存进这台 Mac 的钥匙串，账户里要有一点余额。
+
+### 第三步：开口
+
+**按住 <kbd>Q</kbd>，点一下 <kbd>Space</kbd>，说话。** 说完了，喊一句 *「退下」*，或者再按一次 Q + 空格。
+
+> 需要 **Apple 芯片、macOS 26 或更高版本** 的 Mac。以后要更新，把第一步那句话再发一遍。
+
+<details>
+<summary><strong>手边没有 Agent？直接下载安装包</strong></summary>
+
+1. 点击下载：**[VoiceDive.zip](https://github.com/KinGao294/voicedive/releases/latest/download/VoiceDive.zip)**，2 MB 出头。
 2. 解压，将 `VoiceDive.app` 拖进「应用程序」并双击打开。
-3. 首次打开若被系统拦一下，前往 **「系统设置 › 隐私与安全性」**，往下翻点 **「仍要打开」**，该版本之后便不会再拦。（应用已带作者开发者签名，目前仍在等待苹果公证批复。）
+3. 首次打开会被系统拦一下，前往 **「系统设置 › 隐私与安全性」**，往下翻点 **「仍要打开」**，这个版本之后就不会再拦。应用已带作者的开发者签名，苹果的公证还没批下来。
+
+</details>
 
 <details>
 <summary><strong>还有两种装法：终端一行命令 / 从源码编译</strong></summary>
@@ -189,14 +200,6 @@ open build/VoiceDive.app
 > 本地打包 `.dmg` 可运行 `scripts/package.sh --local`，签名公证详见 [开发文档](docs/development.md#签名和打包)。
 
 </details>
-
-### 首次启动三步开用
-
-安装打开后，跟着引导窗口走完三步即可：
-
-1. **授予三项本机权限**：`麦克风`（本地语音识别）、`录屏与系统录音`（读取窗口元素，开启后点界面上的「重新打开」生效）、`辅助功能`（替你点击、打字并识别快捷键）。
-2. **连接 OpenRouter**：点「在浏览器里连接」一键授权，或点「我已经有密钥」直接粘贴 `sk-or-…` 密钥（密钥仅保存在本机 macOS 钥匙串中，账户里充一点余额即可）。
-3. **按下 <kbd>Q</kbd> + <kbd>Space</kbd>（按住 Q，点一下空格），开始说话！** 用完说一句 *「退下」* 或再按一次快捷键即结束会话。
 
 > [!NOTE]
 > VoiceDive 仍处于早期版本，它会真实地移动你的鼠标、打字和点击按钮。初次体验建议先在无关紧要的窗口里试试手。

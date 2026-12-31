@@ -15,11 +15,17 @@ if [ -z "${https_proxy:-}${HTTPS_PROXY:-}${all_proxy:-}${ALL_PROXY:-}" ]; then
   P=$(scutil --proxy | awk '$1 == "HTTPSEnable" {on = $3} $1 == "HTTPSProxy" {h = $3} $1 == "HTTPSPort" {p = $3} END {if (on == 1 && h) print "http://" h ":" (p ? p : 443)}')
   [ -z "$P" ] || export https_proxy="$P"
 fi
-get() { curl -fsSL --retry 1 --connect-timeout 10 --speed-limit 1000 --speed-time 15 "$@" -o "$Z" "https://github.com/$REPO/releases/latest/download/VoiceDive.zip" 2>/dev/null; }
+get() { curl -fsSL --connect-timeout 8 --speed-limit 1000 --speed-time 15 "$@" 2>/dev/null; }
+# Some networks do not let github.com through, but do let through the address behind it.
+fetch() {
+  get "$@" -o "$Z" "https://github.com/$REPO/releases/latest/download/VoiceDive.zip" && return
+  U=$(get "$@" "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/^ *"url": "\(https:[^"]*\/assets\/[0-9]*\)".*/\1/p' | head -1)
+  [ -n "$U" ] && get "$@" -H "Accept: application/octet-stream" -o "$Z" "$U"
+}
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; Z=$T/VoiceDive.zip
 if [ -n "${VOICEDIVE_ZIP:-}" ]; then cp "$VOICEDIVE_ZIP" "$Z"   # a file that is already here
-elif get || get --noproxy '*'; then :
+elif fetch || fetch --noproxy '*'; then :
 elif command -v gh >/dev/null 2>&1 && gh release download -R "$REPO" -p VoiceDive.zip -O "$Z" --clobber 2>/dev/null; then :
 else fail "the download from github.com/$REPO did not work. Check the network, or build it from source (see INSTALL.md)."; fi
 
