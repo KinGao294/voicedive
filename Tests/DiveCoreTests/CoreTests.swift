@@ -334,7 +334,7 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
         for g in ["Reply that I'm late and send it", "Text Sam I'm on my way", "Tell Sam I'm late", "Open Mail and email Sam the notes", "Can you call Sam?", "Let Sam know I'm late", "Please order it"] { #expect(Gate.direct(send, goal: g, bundleID: "x") == .allow, "\(g)") }
         for g in ["Open display settings", "Show the reordered list", "Read the postscript", "I recall this one", "Looks great", "Show me this email", "Read the last message", "Open the text file", "Tell me what the post says", "Let me see the order", "Go to the commit list"] { guard case .deny = Gate.direct(send, goal: g, bundleID: "x") else { Issue.record("sent on “\(g)”"); return } }
     }
-    @Test(arguments: [("Tell Claude to run the tests.", "Claude", "run the tests."), ("Ask ChatGPT what changed today?", "ChatGPT", "what changed today?"), ("Please tell Claude Code not to commit yet", "Claude Code", "not to commit yet"), ("Let Codex know that the build is broken", "Codex", "the build is broken"),
+    @Test(arguments: [("Tell Claude to run the tests.", "Claude", "run the tests."), ("Ask ChatGPT what changed today?", "ChatGPT", "what changed today?"), ("Ask, ChatGPT to predict the top 10 trends of 2027.", "ChatGPT", "predict the top 10 trends of 2027."), ("Ask ChatGPT. What are the top 10 trends of 2027?", "ChatGPT", "What are the top 10 trends of 2027?"), ("Please tell Claude Code not to commit yet", "Claude Code", "not to commit yet"), ("Let Codex know that the build is broken", "Codex", "the build is broken"),
                       ("Say continue to Grok Bot.", "Grok Bot", "continue"), ("Can you ask Cursor to rename this file", "Cursor", "rename this file"), ("tell cloud to summarize this", "Claude", "summarize this"), ("Ask Doubao for a recipe", "豆包", "for a recipe"), ("message chat GPT hello there", "ChatGPT", "hello there")])
     func passesTheWordsOn(_ s: String, _ who: String, _ what: String) { #expect(Relay.match(s, front: false, reachable: { _ in true }) == .init(who, what), "\(String(describing: Relay.match(s, front: false)))") }
     @Test func itMeansTheOneInFront() { #expect(Relay.match("Tell it to continue.", front: true) == .init(nil, "continue.") && Relay.match("Tell it to continue.", front: false) == nil) }
@@ -350,7 +350,7 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
     @Test func anAppByAnotherName() {
         for t in ["Remember, when I say Notepad, open TextEdit.", "Remember when I say Notepad. Open TextEdit", "When I say open Notepad, open TextEdit", "Whenever I say Notepad, I mean TextEdit."] { #expect(Notebook.taught(t) == .init("Notepad", "TextEdit")) }
         for t in ["Open Notepad", "When I say go, open the door for me and then tell everyone outside to come in", "Say yes, boss", "When does it open"] { #expect(Notebook.taught(t) == nil) }
-        for t in ["From now on, answer with yes, boss.", "From now on, answer with. Yes, boss.", "From now on say yes, boss"] { #expect(Notebook.ackTaught(t)?.lowercased() == "yes, boss") }
+        for t in ["From now on, answer with yes, boss.", "From now on, answer with. Yes, boss.", "From now on say yes, boss"] { #expect(Notebook.ackTaught(t) == "Yes, boss") }
         #expect(Notebook.ackTaught("Say yes, boss") == nil)
     }
     @Test func aTextOfSeveralLinesIsTypedWhole() {
@@ -429,7 +429,7 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
             #expect(b.correct("open Rock, not the rocket") == "open Grok, not the rocket" && b.facts == ["The user does not eat meat"] && b.ack == "Aye aye, captain" && b.pause == 1.4 && !b.text.isEastAsian && Notebook(b.text) == b)
             #expect(b.namedToForget("Forget rock.") == .init("rock", "Grok") && b.forget("eat meat") != nil && b.facts.isEmpty)
             var old = Notebook("# 我的\n## 常用词\n- 奥卡 = Orca\n## 记住的事\n"); #expect(old.remember("Likes dark mode") && old.text.components(separatedBy: "##").count == 3)   // a document begun in Chinese is carried on
-            for s in ["Say yes boss instead of OK", "From now on, say yes boss instead of okay.", "Change OK to yes boss", "Change as you wish to yes boss", "Instead of saying OK, say yes boss"] { #expect(Notebook.ackTaught(s) == "yes boss", "\(s)") }
+            for s in ["Say yes boss instead of OK", "From now on, say yes boss instead of okay.", "Change OK to yes boss", "Change as you wish to yes boss", "Instead of saying OK, say yes boss"] { #expect(Notebook.ackTaught(s) == "Yes boss", "\(s)") }
             #expect(Notebook.ackTaught("Change the title to yes boss") == nil && Notebook.ackTaught("Reply okay to Sam") == nil)
             #expect(Notebook.patience("Let me finish!") == 1 && Notebook.patience("Respond faster") == -1 && Notebook.patience("Finish the report") == 0)
             #expect(Notebook.isAsked("Remember I don't eat meat") && Notebook.isDirect("Remember I don't eat meat") && !Notebook.isAsked("Open the calendar") && Notebook.claimsChange("OK, noted.") && !Notebook.claimsChange("There is a note"))

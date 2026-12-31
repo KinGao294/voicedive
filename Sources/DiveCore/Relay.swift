@@ -103,7 +103,7 @@ public enum Relay {
     /// "Codex to …" is there because the first word of a sentence is easily lost.
     private static let englishForms: [(re: NSRegularExpression, name: Int, text: Int)] = {
         let known = pattern(agents.flatMap { a in (a.name.isEastAsian ? [] : [squeeze(a.name)]) + (english[a.name] ?? []) }), polite = #"^(?:(?:please|now|then|and|can you|could you|would you|go)[\s,]+)*"#
-        return [(polite + #"(?:tell|ask|message)\s+(NAME)(?:[\s,:]+(?:to|that)\s+|[\s,:]+)(.+)$"#, 1, 2), (#"^(NAME)\s+to\s+(.+)$"#, 1, 2), (polite + #"let\s+(NAME)\s+know[\s,:]+(?:that\s+)?(.+)$"#, 1, 2), (polite + #"say[\s,:]+(.+?)\s+to\s+(NAME)[.!?]?$"#, 2, 1)].map {
+        return [(polite + #"(?:tell|ask|message)[\s,]+(NAME)(?:[\s,:.]+(?:to|that)\s+|[\s,:.]+)(.+)$"#, 1, 2), (#"^(NAME)\s+to\s+(.+)$"#, 1, 2), (polite + #"let\s+(NAME)\s+know[\s,:]+(?:that\s+)?(.+)$"#, 1, 2), (polite + #"say[\s,:]+(.+?)\s+to\s+(NAME)[.!?]?$"#, 2, 1)].map {
             (try! NSRegularExpression(pattern: $0.0.replacingOccurrences(of: "NAME", with: $0.0.hasPrefix("^(NAME)") ? known : known + "|it"), options: [.caseInsensitive]), $0.1, $0.2)
         }
     }()

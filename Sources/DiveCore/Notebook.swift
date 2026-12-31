@@ -194,7 +194,7 @@ public struct Notebook: Equatable, Sendable {
     private static func ackEnglish(_ s: String, _ now: String?) -> String? {
         let ok = #"[“"]?(?:"# + (["ok", "okay"] + [now, usualAck].compactMap { $0 }.map(NSRegularExpression.escapedPattern)).joined(separator: "|") + #")[”"]?"#, lead = #"^(?:please\s+|from now on,?\s+|remember to\s+)*"#
         return pieces(s, [lead + #"say\s+\#(quoted)\s+instead of\s+(?:saying\s+)?\#(ok)\#(end)"#, lead + #"(?:instead of|don['’]t say)\s+(?:saying\s+)?\#(ok),?\s+say\s+\#(quoted)\#(end)"#, lead + #"(?:change|replace)\s+\#(ok)\s+(?:to|with)\s+\#(quoted)\#(end)"#, lead + #"acknowledge\s+(?:me\s+)?with[,.:]?\s+\#(quoted)\#(end)"#,
-                          #"^(?:please\s+)?from now on[,.]?\s+(?:please\s+)?(?:(?:always\s+)?(?:answer|reply|respond)\s+(?:me\s+)?with|say)[,.:]?\s+\#(quoted)\#(end)"#])?.first
+                          #"^(?:please\s+)?from now on[,.]?\s+(?:please\s+)?(?:(?:always\s+)?(?:answer|reply|respond)\s+(?:me\s+)?with|say)[,.:]?\s+\#(quoted)\#(end)"#])?.first.map { $0.prefix(1).uppercased() + $0.dropFirst() }   // it is shown as a sentence
     }
 
     /// Said the moment a request is heard, unless the user has chosen something else.
