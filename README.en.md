@@ -150,10 +150,10 @@ VoiceDive splits every utterance across three lanes — **Local Zero-Cost**, **F
 Open any AI agent you already have: **Grok Bot, Codex, Antigravity, Claude Code, Orca** or another one that can run commands on your Mac. Send it this:
 
 ```text
-Install VoiceDive for me and follow this guide to the end: https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
+Install VoiceDive for me and follow INSTALL.md in the project to the end: https://github.com/KinGao294/voicedive
 ```
 
-It will ask whether it may use the network and run a command. Say yes; Codex asks about three times. It downloads the app, checks the developer signature, puts it into Applications and opens it.
+It will ask whether it may use the network and run a command. Say yes; Codex asks two or three times. It downloads the app, checks the developer signature, puts it into Applications and opens it.
 
 ### Step 2: Click through the setup window
 

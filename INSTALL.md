@@ -2,9 +2,9 @@
 
 This page is written for the agent. If you are a person, open any AI agent that can run commands on your Mac and tell it:
 
-> Install VoiceDive for me and follow this guide to the end: https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
+> Install VoiceDive for me and follow INSTALL.md in the project to the end: https://github.com/KinGao294/voicedive
 
-> 帮我自动化安装 VoiceDive，照着这份说明一步步做完：https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
+> 帮我自动化安装 VoiceDive，照着项目里的 INSTALL.md 一步步做完：https://github.com/KinGao294/voicedive
 
 VoiceDive is a menu-bar app for macOS that lets its user control the Mac by voice.
 

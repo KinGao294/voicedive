@@ -152,10 +152,10 @@ VoiceDive 采用「**本地零成本通道 + 快脑决策模型 + 慢脑多模�
 打开你手头任意一个 AI Agent，**Grok Bot、Codex、Antigravity、Claude Code、Orca** 都行，能在你这台 Mac 上运行命令就可以。把下面这句话发给它：
 
 ```text
-帮我自动化安装 VoiceDive，照着这份说明一步步做完：https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
+帮我自动化安装 VoiceDive，照着项目里的 INSTALL.md 一步步做完：https://github.com/KinGao294/voicedive
 ```
 
-它会来问你能不能联网、能不能运行命令，都点允许，Codex 大概问三次。下载、核对开发者签名、放进「应用程序」、打开，全是它的事。
+它会来问你能不能联网、能不能运行命令，都点允许，Codex 大概问两三次。下载、核对开发者签名、放进「应用程序」、打开，全是它的事。
 
 ### 第二步：照着弹出的窗口点几下
 
