@@ -10,9 +10,16 @@ fail() { echo "NOT INSTALLED: $*" >&2; exit 1; }
 [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] || fail "VoiceDive needs a Mac with Apple silicon."
 V=$(sw_vers -productVersion); [ "${V%%.*}" -ge 26 ] || fail "VoiceDive needs macOS 26 or later; this Mac has $V."
 
+# curl does not know the proxy chosen in System Settings, so it is told. A download that stands still is given up instead of waited for.
+if [ -z "${https_proxy:-}${HTTPS_PROXY:-}${all_proxy:-}${ALL_PROXY:-}" ]; then
+  P=$(scutil --proxy | awk '$1 == "HTTPSEnable" {on = $3} $1 == "HTTPSProxy" {h = $3} $1 == "HTTPSPort" {p = $3} END {if (on == 1 && h) print "http://" h ":" (p ? p : 443)}')
+  [ -z "$P" ] || export https_proxy="$P"
+fi
+get() { curl -fsSL --retry 1 --connect-timeout 10 --speed-limit 1000 --speed-time 15 "$@" -o "$Z" "https://github.com/$REPO/releases/latest/download/VoiceDive.zip" 2>/dev/null; }
+
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; Z=$T/VoiceDive.zip
 if [ -n "${VOICEDIVE_ZIP:-}" ]; then cp "$VOICEDIVE_ZIP" "$Z"   # a file that is already here
-elif curl -fsSL --retry 2 --connect-timeout 15 -o "$Z" "https://github.com/$REPO/releases/latest/download/VoiceDive.zip" 2>/dev/null; then :
+elif get || get --noproxy '*'; then :
 elif command -v gh >/dev/null 2>&1 && gh release download -R "$REPO" -p VoiceDive.zip -O "$Z" --clobber 2>/dev/null; then :
 else fail "the download from github.com/$REPO did not work. Check the network, or build it from source (see INSTALL.md)."; fi
 
