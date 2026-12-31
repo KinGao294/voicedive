@@ -153,7 +153,7 @@ Open any AI agent you already have: **Grok Bot, Codex, Antigravity, Claude Code,
 Install VoiceDive for me and follow this guide to the end: https://raw.githubusercontent.com/KinGao294/voicedive/main/INSTALL.md
 ```
 
-If it asks whether it may run a command, say yes. It downloads the app, checks the developer signature, puts it into Applications and opens it.
+It will ask whether it may use the network and run a command. Say yes; Codex asks about three times. It downloads the app, checks the developer signature, puts it into Applications and opens it.
 
 ### Step 2: Click through the setup window
 
