@@ -212,11 +212,6 @@ open build/VoiceDive.app
 
 需要 64 位的 Windows 11，或者 Windows 10（2004 及以上），电脑得有话筒。
 
-> [!IMPORTANT]
-> 实话实说，它只在 GitHub 的云端机器（Windows Server 2025）上跑通过，用的还是假模型和虚拟声卡。大家手里的 Windows 11 和 Windows 10 电脑、真话筒、微信和飞书都还没试过，先拿无关紧要的窗口练手。开着「智能应用控制」的电脑会直接拒绝安装，杀毒软件也可能报警。
->
-> 你要是装了，[告诉我](https://github.com/KinGao294/voicedive/issues)它哪儿不对劲，[最想请大家试的五样在这里](https://github.com/KinGao294/voicedive/blob/windows/windows/README.md#请帮忙试试这几样)。
-
 > [!NOTE]
 > VoiceDive 仍处于早期版本，它会真实地移动你的鼠标、打字和点击按钮。初次体验建议先在无关紧要的窗口里试试手。
 
