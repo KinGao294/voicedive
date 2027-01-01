@@ -210,11 +210,6 @@ Lots of you asked for Windows. Here is a first trial version. It works like the 
 
 You need 64-bit Windows 11, or Windows 10 version 2004 or later, and a microphone.
 
-> [!IMPORTANT]
-> Honestly: so far it has only passed on GitHub's cloud machines (Windows Server 2025), with made-up models and a virtual sound card. Ordinary Windows 11 and Windows 10 PCs, real microphones, WeChat and Lark have not been tried, so start in windows that don't matter. A PC with Smart App Control turned on refuses the installer, and antivirus software may object.
->
-> If you try it, [tell me](https://github.com/KinGao294/voicedive/issues) what goes wrong.
-
 > [!NOTE]
 > VoiceDive is an early release that really moves your mouse, clicks, and types. Try it first in windows that don't matter.
 
