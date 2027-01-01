@@ -63,21 +63,23 @@ swift build && scripts/rehearse.sh "打开张伟的聊天" "他说了什么"
 python3 bench/decide.py perplexity/guardian-1-decider cloudflare/clef-flash
 ```
 
-## Custom API
+## 别家的模型服务
 
-「测试连接」只对当前输入或选中的配置发起 `GET <Base URL>/models`，按 `data[].id` 精确匹配模型。测试不保存、不切换服务、不推理。配置改变时丢弃旧结果。模型列表不可用时仍可手动保存。
+代码在 `ModelService`（配置和请求）、`Brain`（收发）、`Models`（页面）。
 
-自定义 API 推理只走流式 `POST <Base URL>/chat/completions`。模型需能遵循 VoiceDive 的动作格式，多步操作还要求能返回候选动作 JSON。兼容性依模型而异。密钥与地址整组保存在独立钥匙串条目，偏好设置只记选中 ID。读取失败时停用模型，不回退到 OpenRouter。关闭截图时只发文字，图像定位不可用。更换地址会清空密钥并关闭截图。流式回复须以 `[DONE]` 或 `finish_reason: "stop"` 结束，避免把断流时的半句当作完整动作。停用后可以在管理页删除配置。订阅授权不在范围内。
+- **请求**：只用流式 `POST <地址>/chat/completions`。同一句话问两次：一次只要一行 `编号 把握 风险 单步`，代替 OpenRouter 的决策接口；一次是慢脑。远程服务两次同时发，本机服务一次一次来，免得互相排队。
+- **挑剔的服务**：平时带 `temperature` 和 `stream_options`；对方回 400 或 422，就去掉它们再问一次，之后都这样问。从不带 `max_tokens`，因为会思考的模型会先把它用光。开头的 `<think>…</think>` 会去掉。
+- **断流**：没有 `[DONE]` 也没有 `finish_reason`，或者原因是 `length`，都当作没说完，最后半行不执行。
+- **密钥**：和地址存在钥匙串的同一条里，偏好设置只记选中的编号。改地址时，只有协议、主机、端口都没变才沿用旧密钥；`sk-or-` 开头的只能发给 openrouter.ai。从不跟随跳转。读不到配置就停用模型，不会悄悄换成 OpenRouter。
 
 ```sh
-bash scripts/verify-custom-api.sh
-# 已有图形会话和录屏权限时，同时输出原版与改版中英文截图
-GALLERY=1 bash scripts/verify-custom-api.sh
+# 27 种假服务：正常、出错、断流、跳转、挑剔、边想边说；不联网，约 15 秒
+python3 scripts/check-custom-api.py .build/debug/VoiceDive
+# 在假屏幕上演练真的服务，密钥从标准输入读
+echo "$KEY" | VOICEDIVE_OWN="https://api.example.com/v1 模型名" .build/debug/VoiceDive --rehearse "打开张伟的聊天"
+# 增、改、删、切换，用假钥匙串
+.build/debug/VoiceDive --probe-link
 ```
-
-脚本需要仓库内的原版提交、macOS 26、Swift 6.2 和 Python 3。不会安装应用、签名、授权或使用真实服务。用临时目录编译原版和改版、运行单测，用本地模拟服务和虚构屏幕检查主动连接测试、鉴权失败、超时、真实演练入口、流式结果和拒绝重定向。图库只验证能生成图片，仍需检查文字、遮挡和按钮。
-
-手工验收请用隔离测试用户，保持麦克风关闭。从首次引导及菜单栏「权限与连接」进入模型页，检查默认登录和粘贴入口。使用两个不同的本机模拟地址和假密钥保存、关闭、重开，确认当前配置正确。切回 OpenRouter 后检查原配置仍在，再删除停用配置。检查空模型、远程 HTTP、无效地址、拒绝钥匙串访问和禁用截图。不要连接真实模型。
 
 ## 签名和打包
 

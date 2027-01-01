@@ -135,7 +135,7 @@ From that moment on, saying *"Open Ouka"* resolves straight to **Orca** before a
 
 ## Real Cost: About 20 Cents an Hour
 
-By default, VoiceDive splits every utterance across three lanes — **Local Zero-Cost**, **Fast Brain**, and **Slow Brain** — so you only pay OpenRouter when reasoning is genuinely needed:
+VoiceDive splits every utterance across three lanes — **Local Zero-Cost**, **Fast Brain**, and **Slow Brain** — so you only pay OpenRouter when reasoning is genuinely needed:
 
 - **Measured non-stop session**: With the built-in session clock running, 17 minutes of continuous talking (~100 commands, nearly 600 model calls, 1.48M tokens) cost **$0.057** — roughly **$0.20 per hour** of non-stop heavy use.
 - **Six full days of heavy development & testing**: **$0.48 USD total**.
@@ -265,11 +265,26 @@ Everything here is sent along whenever a model is asked, so do not write passwor
 
 > Tune speech pacing by voice too: say *"Let me finish"* if it cuts you off, or *"Respond faster"* if you want snappier turnaround (adjusts `Pause` between 0.4 s and 3.0 s).
 
-### 3. Swap Fast / Slow Models
+### 3. Use Another Provider's Models
 
-Choose **Custom API…** during setup or in **Permissions & Connection… → Give it a brain**. Enter an HTTPS Base URL such as `https://api.example.com/v1` (omit `/chat/completions`), model ID and provider-specific key. Only loopback allows HTTP or an empty key. **Test Connection** optionally requests `GET /models` with the selected key and checks for the model ID. It sends no chat or screenshots and does not test inference. Skip it if the provider cannot list models. **Save & Use** stores a profile in Keychain without sending a test request. Add a new profile to change destinations. Switch back to OpenRouter at any time.
+You can skip this. The default is OpenRouter: it has small models made just for decisions, so a click takes about half a second, and nothing else is as fast.
 
-Use a trusted streaming Chat Completions provider. Screenshots are opt-in and require vision support. Custom mode skips OpenRouter probes, decision endpoints and fallback. Usage may show zero when omitted by the provider. Check its bill for actual charges.
+But maybe you already have a key from DeepSeek or OpenAI, or you want the model to run on your own Mac so that nothing leaves it. Click the menu bar icon → **`Models…`** → **`Add a Service`** and fill in three things:
+
+- **Address**: the provider's API address, such as `https://api.openai.com/v1`. **Common** on the right fills it in for DeepSeek, Qwen, Kimi, Zhipu, SiliconFlow, OpenAI, Ollama and LM Studio.
+- **Model**: its name exactly as the provider writes it.
+- **Key**: the one from this provider. A model on your own Mac needs none.
+
+Then click **`Try It`**. It has the model pick a button on a made-up screen and tells you whether that worked and how long it took. Nothing from your real screen is sent. If all is well, click **`Save and Use`**. Keep as many as you like, edit or delete them, and switch back to OpenRouter at any time.
+
+Good to know:
+
+- **It is slower.** Other providers have no decision models, so a chat model does the choosing. In my tests a click took 1 to 3 seconds. A fast model that does not think at length makes a big difference.
+- **Another server needs its own key.** When you change the address to a different server, the old key is not sent there.
+- **Screenshots stay off** until you turn them on for a model that understands pictures.
+- **The provider's bill is what counts.** Most providers do not say what an answer cost, so the small window then shows only time and tokens.
+
+> Available from version 0.1.3. It began as a contribution by [@TkkdyV3](https://github.com/TkkdyV3) ([#9](https://github.com/KinGao294/voicedive/pull/9)). Thank you!
 
 Override default OpenRouter models anytime via `defaults`:
 
@@ -308,8 +323,8 @@ See **[docs/development.md](docs/development.md)** (Chinese) for rehearsals (`sc
 
 | Scope | What's Included |
 | :--- | :--- |
-| **Stays on your Mac** | Audio recordings, on-device speech recognition, OCR & screen stream, spoken TTS replies, timings-only log (`~/Library/Logs/VoiceDive.log`), numeric daily usage stats (`~/Library/Application Support/VoiceDive/usage.json`), local copies of profiles and keys (macOS Keychain) |
-| **Sent to the chosen provider (default OpenRouter), authenticated with its key** | Your spoken text and recent turns, buttons/text in the active window (**including chats**, plus a screenshot when visual lookup is needed), titles of other windows, and your memory document |
+| **Stays on your Mac** | Audio recordings, on-device speech recognition, OCR & screen stream, spoken TTS replies, timings-only log (`~/Library/Logs/VoiceDive.log`), numeric daily usage stats (`~/Library/Application Support/VoiceDive/usage.json`), model services and their keys (macOS Keychain) |
+| **Sent to the model service you chose, OpenRouter by default (non-local commands only)** | Your spoken text and recent turns, buttons/text in the active window (**including chats**, plus a screenshot when visual lookup is needed), titles of other windows, and your memory document |
 
 **Hardcoded local safety rules (`Gate.swift` — models cannot override them):**
 - **Password managers & secure fields off-limits**: 1Password, Bitwarden, Apple Passwords, Keychain Access, KeePassXC, LastPass, Dashlane, Enpass, and system auth dialogs are never read, sent, or operated; password fields never receive keystrokes; secrets are refused by the memory doc.

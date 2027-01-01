@@ -22,6 +22,16 @@ import DiveCore
         step = brain.service.connected ? .done : .idle
     }
 
+    enum Trouble: Error { case closed, notSaved }
+    /// Adds a service, or puts it in the place of the one it was made from, and uses it from now on.
+    func save(_ p: APIProfile) throws { try change { all in if let i = all.firstIndex(where: { $0.id == p.id }) { all[i] = p } else { all.append(p) } }; choose(p) }
+    /// Deletes a service. If it was in use, OpenRouter takes over.
+    func remove(_ p: APIProfile) throws { try change { $0.removeAll { $0.id == p.id } }; if case .custom(let now) = service, now.id == p.id { choose(nil) } }
+    private func change(_ f: (inout [APIProfile]) -> Void) throws {
+        guard var all = try? Connections.profiles() else { throw Trouble.closed }   // never write over what could not be read
+        f(&all); guard Connections.store(all) else { throw Trouble.notSaved }
+    }
+
     static func random() -> String { Data((0..<32).map { _ in UInt8.random(in: 0...255) }).urlSafe }
     static func challenge(_ v: String) -> String { Data(SHA256.hash(data: Data(v.utf8))).urlSafe }
     static func page(port: UInt16, challenge: String, state: String) -> URL {

@@ -40,14 +40,13 @@ import DiveCore
             setup.page = p; setup.missing = p == .permissions ? [.screen, .control] : []; setup.asked = [.screen]
             await shoot("welcome-\(i)", out, WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { agent.example }, done: {})))
         }
-        if only == nil || "welcome-custom".contains(only!) {
-            setup.page = .model
-            setup.link.choose(try! APIProfile(address: "https://api.example.com/v1", model: "fixture-model", key: "mock-custom", images: false))
-            await shoot("welcome-custom", out, WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { agent.example }, done: {})))
-        }
-        if only == nil || "welcome-form".contains(only!) {
-            setup.page = .model
-            await shoot("welcome-form", out, WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { agent.example }, editingAPI: true, done: {})))
+        func own(_ a: String, _ m: String, _ images: Bool = false) -> APIProfile { try! APIProfile(address: a, model: m, key: "made-up", images: images) }
+        let some = [own("https://api.example.com/v1", "example-flash", true), own("http://localhost:11434/v1", "example-local:8b")]
+        Connections.pretend = some; setup.page = .model
+        for (name, desk, used) in [("welcome-own", nil, some[0]), ("welcome-models", .list, nil), ("welcome-models-own", .list, some[0]), ("welcome-form-new", .form(nil), nil), ("welcome-form-edit", .form(some[0]), some[0])] as [(String, Setup.Desk?, APIProfile?)] where only == nil || name == only! || only == "welcome" {
+            if let used { setup.link.choose(used) } else { agent.brain.use(.openRouter("made-up")) }
+            setup.desk = desk
+            await shoot(name, out, WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { agent.example }, done: {})))
         }
         UserDefaults.standard.set(was, forKey: "setupPage")
         guard only == nil || "poster".contains(only!) else { return }

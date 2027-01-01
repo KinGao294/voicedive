@@ -11,6 +11,10 @@ var notice: String { L("你说的话、屏幕文字、记忆文档和可能的�
     @Published var page: Page { didSet { UserDefaults.standard.set(page.rawValue, forKey: "setupPage") } }   // granting screen access restarts the app
     @Published var missing = Permission.missing
     @Published var asked: Set<Permission> = []
+    /// The pages about model services lie on top of the others while one of them is open.
+    enum Desk: Equatable { case list, form(APIProfile?) }
+    @Published var desk: Desk?
+    var direct = false   // opened for the model services alone, so the window closes when they are done
     let link: Link
     private var timer: Timer?
     static var finished: Bool { get { UserDefaults.standard.bool(forKey: "setupDone") } set { UserDefaults.standard.set(newValue, forKey: "setupDone") } }
@@ -27,21 +31,25 @@ var notice: String { L("你说的话、屏幕文字、记忆文档和可能的�
 struct Welcome: View {
     @ObservedObject var setup: Setup
     @ObservedObject var link: Link
-    let agents: [(name: String, icon: NSImage)], example: () -> String, done: () -> Void, language: (Lang) -> Void
-    @State private var editingAPI = false
+    let agents: [(name: String, icon: NSImage)], example: () -> String, done: () -> Void, leave: () -> Void, language: (Lang) -> Void
     @State private var pasting = false
     @State private var key = ""
-    init(setup: Setup, link: Link, agents: [(name: String, icon: NSImage)], example: @escaping () -> String, language: @escaping (Lang) -> Void = { _ in }, editingAPI: Bool = false, done: @escaping () -> Void) { self._editingAPI = State(initialValue: editingAPI); self.setup = setup; self.link = link; self.agents = agents; self.example = example; self.language = language; self.done = done }
+    init(setup: Setup, link: Link, agents: [(name: String, icon: NSImage)], example: @escaping () -> String, language: @escaping (Lang) -> Void = { _ in }, leave: @escaping () -> Void = {}, done: @escaping () -> Void) { self.leave = leave; self.setup = setup; self.link = link; self.agents = agents; self.example = example; self.language = language; self.done = done }
 
     var body: some View {
         ZStack {
             Ocean()
             Group {
-                switch setup.page {
-                case .hello: hello
-                case .permissions: permissions
-                case .model: model
-                case .ready: ready
+                switch setup.desk {
+                case .list: Models(setup: setup, link: link) { if setup.direct { leave() } else { setup.desk = nil } }
+                case .form(let p): ModelForm(setup: setup, link: link, old: p)
+                case nil:
+                    switch setup.page {
+                    case .hello: hello
+                    case .permissions: permissions
+                    case .model: model
+                    case .ready: ready
+                    }
                 }
             }.padding(.horizontal, 56).padding(.top, 44).padding(.bottom, 58).transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 24)), removal: .opacity.combined(with: .offset(x: -24)))).id(setup.page)
             HStack(spacing: 7) {
@@ -50,20 +58,15 @@ struct Welcome: View {
                         .buttonStyle(.plain).disabled(p.rawValue > setup.page.rawValue).accessibilityLabel(L("第 \(p.rawValue + 1) 步", "Step \(p.rawValue + 1)"))
                 }
             }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 18)
-            if setup.page == .hello {
+            if setup.page == .hello, setup.desk == nil {
                 let other = Lang.current == .zh ? Lang.en : .zh
                 Button(other.name) { language(other) }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.75)).padding(.horizontal, 18).padding(.vertical, 12).contentShape(.rect).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
         }
         .frame(width: 640, height: 560).foregroundStyle(.white).environment(\.colorScheme, .dark).tint(.white)
     }
-    private func go(_ p: Setup.Page) { key = ""; editingAPI = false; withAnimation(.smooth(duration: 0.4)) { setup.page = p } }
-    private func title(_ s: String, _ sub: String) -> some View {
-        VStack(spacing: 10) {
-            Text(s).font(.system(size: 32, weight: .semibold)).accessibilityAddTraits(.isHeader)
-            Text(sub).font(.system(size: 15)).foregroundStyle(.white.opacity(0.78)).multilineTextAlignment(.center).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-        }
-    }
+    private func go(_ p: Setup.Page) { key = ""; setup.desk = nil; withAnimation(.smooth(duration: 0.4)) { setup.page = p } }
+    private func title(_ s: String, _ sub: String) -> some View { Heading(s, sub) }
 
     private var hello: some View {
         VStack(spacing: 0) {
@@ -102,58 +105,39 @@ struct Welcome: View {
         .animation(.spring(duration: 0.4, bounce: 0.35), value: ok)
     }
 
-    @ViewBuilder private var model: some View {
-        if editingAPI {
-            CustomAPIForm(link: link) { editingAPI = false }
-        } else if case .openRouter = link.service {
-            router
-        } else {
-            VStack(spacing: 16) {
-                title(L("自定义 API", "Custom API"), L("使用兼容 OpenAI 的聊天接口", "Using OpenAI-compatible chat completions"))
-                Spacer()
-                if case .custom(let p) = link.service {
-                    Label(p.model, systemImage: "checkmark.circle.fill").font(.title2).lineLimit(1)
-                    Text(p.base.absoluteString).lineLimit(2).truncationMode(.middle)
-                    Text(L("已保存在本机。可在管理页测试连接。", "Saved locally. Test the connection in Manage custom APIs.")).font(.callout)
-                } else {
-                    Text(L("无法读取已选配置，模型已停用。", "Saved profile unavailable. Model access is off."))
-                }
-                Button(L("管理自定义 API", "Manage custom APIs")) { editingAPI = true }.buttonStyle(Pill(quiet: true))
-                Button(L("切换到 OpenRouter", "Switch to OpenRouter")) { link.choose(nil) }.buttonStyle(.plain)
-                Spacer()
-                privacy(notice)
-                next(ready: link.step == .done) { go(.ready) }
-            }
-        }
-    }
-
-    private var router: some View {
+    private var own: Bool { if case .custom = link.service { true } else { false } }
+    private var model: some View {
         VStack(spacing: 0) {
-            title(L("接上大脑", "Give it a brain"), L("听和看都在本机完成，想下一步怎么做要请教模型。\n用你自己的 OpenRouter 账号，按用量付费。", "Hearing and seeing happen on this Mac. Deciding what to do takes a model.\nUse your own OpenRouter account and pay for what you use."))
+            title(L("接上大脑", "Give it a brain"), L("听和看都在本机完成，想下一步怎么做要请教模型。\n", "Hearing and seeing happen on this Mac. Deciding what to do takes a model.\n") + (own ? L("现在用的是你自己添加的服务。", "Right now it is a service you added yourself.") : L("用你自己的 OpenRouter 账号，按用量付费。", "Use your own OpenRouter account and pay for what you use.")))
             Spacer()
             Wave(motion: link.step == .waiting || link.step == .checking ? .run : .calm, white: true).frame(width: 84, height: 84).shadow(color: .black.opacity(0.18), radius: 12, y: 6)
             Spacer()
-            VStack(spacing: 14) {
-                switch link.step {
-                case .done: Label(L("已连接 OpenRouter", "OpenRouter connected"), systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).frame(height: 42); Button(L("换一个账号", "Use another account")) { link.start() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
-                case .checking: Text(L("正在核对…", "Checking…")).font(.system(size: 15, weight: .medium)).frame(height: 42)
-                case .waiting: Text(L("请在浏览器里登录并授权，完成后会自动回来", "Sign in and approve in the browser. You’ll come back here by itself")).font(.system(size: 15, weight: .medium)).frame(height: 42); Button(L("取消", "Cancel")) { link.cancel() }.buttonStyle(Pill(quiet: true))
-                default:
-                    if case .failed(let why) = link.step { Text(why).font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.25), in: .capsule) }
-                    Button { link.start() } label: { Label(L("在浏览器里连接", "Connect in the Browser"), systemImage: "link") }.buttonStyle(Pill())
-                    if pasting {
-                        HStack(spacing: 8) {
-                            SecureField(L("粘贴密钥，sk-or-…", "Paste a key, sk-or-…"), text: $key).textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.22), in: .capsule).onSubmit(keep)
-                            Button(L("保存", "Save"), action: keep).buttonStyle(Pill(quiet: true)).disabled(key.isEmpty)
-                        }.frame(width: 380)
-                    } else { Button(L("我已经有密钥", "I already have a key")) { withAnimation(.smooth(duration: 0.25)) { pasting = true } }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)) }
-                }
-            }.frame(height: 128, alignment: .top)
+            VStack(spacing: 14) { connection }.frame(height: 128, alignment: .top)
             Spacer()
-            Button(L("自定义 API…", "Custom API…")) { key = ""; pasting = false; editingAPI = true }
-                .buttonStyle(.plain).underline().disabled(!link.canSwitch).padding(.bottom, 10)
+            Button { key = ""; pasting = false; setup.desk = .list } label: { Label(L("模型配置…", "Models…"), systemImage: "slider.horizontal.3") }.buttonStyle(Pill(quiet: true)).disabled(!link.canSwitch).padding(.bottom, 18)
             privacy(notice + L("密钥只存进这台 Mac 的钥匙串。", " Your key stays in this Mac’s keychain."))
             next(ready: link.step == .done) { go(.ready) }
+        }
+    }
+    @ViewBuilder private var connection: some View {
+        switch (link.service, link.step) {
+        case (.custom(let p), _):
+            Label(p.model, systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle).frame(height: 42)
+            Text(p.host).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).truncationMode(.middle)
+        case (.unavailable, _):
+            Text(L("读不到选好的模型配置，模型先停用了。\n到“模型配置”里重新选一个。", "The chosen model service cannot be read, so no model is in use.\nChoose one again under Models.")).font(.system(size: 15, weight: .medium)).multilineTextAlignment(.center).lineSpacing(3)
+        case (_, .done): Label(L("已连接 OpenRouter", "OpenRouter connected"), systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).frame(height: 42); Button(L("换一个账号", "Use another account")) { link.start() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
+        case (_, .checking): Text(L("正在核对…", "Checking…")).font(.system(size: 15, weight: .medium)).frame(height: 42)
+        case (_, .waiting): Text(L("请在浏览器里登录并授权，完成后会自动回来", "Sign in and approve in the browser. You’ll come back here by itself")).font(.system(size: 15, weight: .medium)).frame(height: 42); Button(L("取消", "Cancel")) { link.cancel() }.buttonStyle(Pill(quiet: true))
+        default:
+            if case .failed(let why) = link.step { Text(why).font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.25), in: .capsule) }
+            Button { link.start() } label: { Label(L("在浏览器里连接", "Connect in the Browser"), systemImage: "link") }.buttonStyle(Pill())
+            if pasting {
+                HStack(spacing: 8) {
+                    SecureField(L("粘贴密钥，sk-or-…", "Paste a key, sk-or-…"), text: $key).textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.22), in: .capsule).onSubmit(keep)
+                    Button(L("保存", "Save"), action: keep).buttonStyle(Pill(quiet: true)).disabled(key.isEmpty)
+                }.frame(width: 380)
+            } else { Button(L("我已经有密钥", "I already have a key")) { withAnimation(.smooth(duration: 0.25)) { pasting = true } }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)) }
         }
     }
     private func privacy(_ s: String) -> some View {
@@ -185,6 +169,18 @@ struct Welcome: View {
             if ready { Button(L("继续", "Continue"), action: f).buttonStyle(Pill()).keyboardShortcut(.defaultAction) }
             else { Button(L("以后再说", "Later"), action: f).buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)) }
         }.frame(height: 42)
+    }
+}
+
+/// The words at the top of every page.
+struct Heading: View {
+    let title: String, sub: String
+    init(_ t: String, _ s: String) { title = t; sub = s }
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(title).font(.system(size: 32, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            Text(sub).font(.system(size: 15)).foregroundStyle(.white.opacity(0.78)).multilineTextAlignment(.center).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

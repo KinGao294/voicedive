@@ -127,10 +127,62 @@ struct ModelServiceTests {
         }
     }
 
-    @Test func customStepsRequireKnownCandidatesAndRisk() {
+    @Test func aStepInOneLine() {
         let q = DecisionRequest(heard: "Scroll", state: ScreenState(), actions: [.scroll(6)])
-        #expect(q.chatDecision(#"{"answers":{"next":{"choice":"c1","confidence":0.9},"risky":{"noul":0.8}}}"#)?.choice == .act(.scroll(6)))
-        #expect(q.chatDecision(#"{"answers":{"next":{"choice":"c1","confidence":0.9}}}"#) == nil)
-        #expect(q.chatDecision(#"{"answers":{"next":{"choice":"c99","confidence":0.9},"risky":{"noul":0.1}}}"#) == nil)
+        func read(_ s: String) -> Decision? { q.decision(line: s) }
+        let d = read("c1 0.95 0.02 0.9\n")
+        #expect(d?.choice == .act(.scroll(6)) && d?.confidence == 0.95 && d?.risky == 0.02 && d?.single == 0.9)
+        for s in ["`c1 0.95, 0.02, 0.9`", "```\nc1 0.95 0.02 0.9\n```", "编号：c1 把握 0.95 风险 0.02 单步 0.9", "C1, .95, .02, .9."] { #expect(read(s) == d, "\(s): \(String(describing: read(s)))") }
+        #expect(read("answer 0.9 0 0")?.choice == .answer && read("done 1 0 1")?.choice == .done && read("look 0.8 0 1")?.choice == .look)
+        // Without the figures a step counts as risky and as one of several.
+        #expect(read("c1").map { $0.risky == 1 && $0.single == 0 && $0.confidence >= 0.45 } == true && read("c1 0.3").map { $0.confidence == 0.3 && $0.risky == 1 } == true)
+        // Never a step that was not on offer, and nothing made out of plain talk.
+        for s in ["c99 0.9 0.1 0.9", "abc1 0.9 0.1 0.9", "", "\n\n", "0.9 0.1", "SAY fixture-reply", "{}"] { #expect(read(s) == nil, "\(s)") }
+        #expect(q.lineQuestion.contains("Scroll") && q.lineQuestion.contains("c1 ") && DecisionRequest.exits.allSatisfy { q.lineQuestion.contains("\n\($0.id) ") })
+    }
+
+    @Test func thoughtsAreLeftOut() {
+        func run(_ pieces: [String]) -> String { var t = Thoughts(); return pieces.map { t.feed($0) }.joined() + t.finish() }
+        #expect(run(["<think>", "click c9?", "</think>", "c1 0.9", " 0 1"]) == "c1 0.9 0 1")
+        #expect(run(["\n<th", "ink>a</th", "ink>SAY hi"]) == "SAY hi" && run(["<think>x</think>y"]) == "y")
+        #expect(run(["SAY ", "<think> is a tag"]) == "SAY <think> is a tag" && run(["<", "b"]) == "<b" && run(["<th"]) == "<th" && run(["SAY hi"]) == "SAY hi")
+        #expect(run(["<think>never ends"]) == "")
+    }
+
+    @Test func editingKeepsTheKeyOnlyOnTheSameServer() throws {
+        let p = try APIProfile(address: "https://a.example/v1", model: "one", key: "mock-a", images: true)
+        let q = try p.edited(address: "https://A.example:443/v2/", model: "two", key: " ", images: false), r = try request(.custom(q))
+        #expect(q.id == p.id && q.model == "two" && !q.images && r.value(forHTTPHeaderField: "Authorization") == "Bearer mock-a" && r.url?.path == "/v2/chat/completions")
+        #expect(try request(.custom(p.edited(address: "https://a.example/v1", model: "one", key: "mock-b", images: true))).value(forHTTPHeaderField: "Authorization") == "Bearer mock-b")
+        // The old key never travels to another server, not even to another port or a name that looks alike.
+        for a in ["https://b.example/v1", "https://a.example:8443/v1", "https://a.example.evil.example/v1", "https://sub.a.example/v1", "http://localhost/v1/../"] {
+            #expect(throws: APIProfile.Invalid.self, "\(a)") { try p.edited(address: a, model: "one", key: "", images: false) }
+        }
+        let local = try p.edited(address: "http://localhost:11434/v1", model: "one", key: "", images: false)
+        #expect(!local.hasKey && local.isLocal && p.hasKey && !p.isLocal)
+    }
+
+    @Test func whatIsSentToOtherServices() throws {
+        let p = try APIProfile(address: "https://a.example/v1", model: "m", key: "mock-a", images: false), s = ModelService.custom(p)
+        let usual = try body(request(s)), plain = try body(s.chat(defaultModel: "", system: "fixture", user: "hello", picture: nil, maxTokens: 123, plain: true))
+        #expect(Set(usual.keys) == ["model", "stream", "messages", "temperature", "stream_options"] && Set(plain.keys) == ["model", "stream", "messages"])   // no max_tokens: a model that thinks first would use them up
+        #expect(try body(request(.openRouter("mock-router")))["max_tokens"] as? Int == 123)
+        // An OpenRouter key may go to OpenRouter and nowhere else.
+        let other = try APIProfile(address: "https://openrouter.ai/api/v1", model: "some/model", key: "sk-or-fake", images: false)
+        #expect(try body(request(.custom(other)))["reasoning"] != nil)
+        #expect(throws: APIProfile.Invalid.self) { try APIProfile(address: "https://openrouter.ai.example/api/v1", model: "m", key: "sk-or-fake", images: false) }
+        #expect(throws: APIProfile.Invalid.self) { try other.edited(address: "https://a.example/v1", model: "m", key: "sk-or-fake", images: false) }
+    }
+
+    @Test func twoRequestsAtOnceOnlyWhereThatHelps() throws {
+        #expect(ModelService.openRouter("k").sideBySide && !ModelService.openRouter(nil).sideBySide && !ModelService.unavailable.sideBySide)
+        #expect(ModelService.custom(try APIProfile(address: "https://a.example/v1", model: "m", key: "k", images: false)).sideBySide)
+        #expect(!ModelService.custom(try APIProfile(address: "http://[::1]:1234/v1", model: "m", key: "", images: false)).sideBySide)
+    }
+
+    @Test func closeNamesForASlip() throws {
+        let p = try APIProfile(address: "http://localhost/v1", model: "deepseek-v4-flash", key: "", images: false)
+        let list = Data(#"{"data":[{"id":"whisper"},{"id":"deepseek-v4.1-pro"},{"id":"deepseek-v4.1-flash"},{"id":"tts"}]}"#.utf8)
+        #expect(p.similar(in: list, 2) == ["deepseek-v4.1-flash", "deepseek-v4.1-pro"] && p.similar(in: Data("no".utf8)).isEmpty)
     }
 }

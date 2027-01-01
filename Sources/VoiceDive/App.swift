@@ -14,6 +14,7 @@ import DiveCore
     private lazy var ack = entry(nil)
     private lazy var ask = entry(#selector(askFirst))
     private lazy var memory = entry(#selector(openMemory))
+    private lazy var models = entry(#selector(openModels))
     private lazy var set = entry(#selector(openSetup))
     private lazy var language = entry(nil)
     private lazy var stats = entry(nil)
@@ -29,7 +30,7 @@ import DiveCore
         panel = Panel { HUD(agent: agent, place: $0, start: { [weak self] in self?.toggle() }, setUp: { [weak self] in self?.openSetup() }) }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength); item.button?.image = Look.menuBar(on: false)
         let m = NSMenu(); m.delegate = self; m.autoenablesItems = false
-        for i in [talk, .separator(), window, voice, ack, ask, .separator(), memory, set, language, .separator(), stats, quit] { m.addItem(i) }
+        for i in [talk, .separator(), window, voice, ack, ask, .separator(), memory, models, set, language, .separator(), stats, quit] { m.addItem(i) }
         item.menu = m
         hotkey = Hotkey { [weak self] in MainActor.assumeIsolated { self?.toggle() } }
         watch = agent.$mode.map { $0 != .off }.removeDuplicates().sink { [weak self] on in self?.item.button?.image = Look.menuBar(on: on) }
@@ -44,7 +45,7 @@ import DiveCore
 
     func menuNeedsUpdate(_ m: NSMenu) {
         talk.title = agent.mode == .off ? L("开始说话", "Start Talking") : L("结束会话", "End Session"); talk.badge = NSMenuItemBadge(string: L("Q + 空格", "Q + Space")); window.title = L("显示小窗", "Show Window"); voice.title = L("语音回复", "Spoken Replies"); ask.title = L("发送、删除、付款前先问我", "Ask Before Sending, Deleting or Paying")
-        memory.title = L("记忆文档…", "Memory Document…"); set.title = L("权限与连接…", "Permissions & Connection…"); quit.title = L("退出 VoiceDive", "Quit VoiceDive")
+        memory.title = L("记忆文档…", "Memory Document…"); models.title = L("模型配置…", "Models…"); set.title = L("权限与连接…", "Permissions & Connection…"); quit.title = L("退出 VoiceDive", "Quit VoiceDive")
         agent.memory.reload(); let now = agent.memory.book.ack ?? Notebook.usualAck
         ack.title = L("应声：\(now)", "Answers With “\(now)”"); ack.submenu = list((Notebook.acks.contains(now) ? [] : [now]) + Notebook.acks, chosen: now, #selector(pickAck)); ack.submenu?.addItem(.separator())
         let other = entry(#selector(writeAck)); other.title = L("自己写一句…", "Something Else…"); ack.submenu?.addItem(other)
@@ -76,7 +77,11 @@ import DiveCore
     }
 
     @objc func toggle() {
-        guard Setup.finished, welcome == nil else { openSetup(); return }
+        guard Setup.finished else { openSetup(); return }
+        if let w = welcome {   // talking goes first, but a half-filled form is not thrown away
+            if case .form = setup.desk { NSApp.activate(); w.makeKeyAndOrderFront(nil); return }
+            w.close()
+        }
         if agent.mode == .off { panel.show() }
         agent.toggle()
     }
@@ -85,13 +90,18 @@ import DiveCore
         if let w = welcome { NSApp.activate(); w.makeKeyAndOrderFront(nil); return }
         if Setup.finished { setup.page = Permission.missing.isEmpty ? .model : .permissions }
         let icons = WelcomeWindow.icons(agent)
-        let w = WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { [agent] in agent.example }, language: { [weak self] in self?.use($0) }, done: { [weak self] in Setup.finished = true; self?.welcome?.close(); self?.toggle() }))
+        let w = WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { [agent] in agent.example }, language: { [weak self] in self?.use($0) }, leave: { [weak self] in self?.welcome?.close() }, done: { [weak self] in Setup.finished = true; self?.welcome?.close(); self?.toggle() }))
         w.closed = { [weak self] in
             guard let self else { return }
-            self.welcome = nil; self.setup.rest(); NSApp.setActivationPolicy(.accessory)
+            self.welcome = nil; self.setup.desk = nil; self.setup.direct = false; self.setup.rest(); NSApp.setActivationPolicy(.accessory)
             if Setup.finished { self.setup.page = .hello; self.panel.show() }
         }
         welcome = w; setup.watch(); NSApp.setActivationPolicy(.regular); NSApp.activate(); w.makeKeyAndOrderFront(nil)
+    }
+    /// Straight to the model services. Before the first setup is through, its pages come first.
+    @objc func openModels() {
+        let fresh = welcome == nil; openSetup()
+        if Setup.finished, setup.desk == nil { setup.page = .model; setup.desk = .list; setup.direct = fresh }
     }
     @objc func showOrHide() { if panel.isVisible { panel.orderOut(nil) } else { panel.show() } }
     @objc func askFirst() { agent.askFirst.toggle() }

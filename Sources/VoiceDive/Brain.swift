@@ -19,13 +19,13 @@ final class Brain: @unchecked Sendable {
     private var _session: URLSession
     private var _used = Usage()
     private var _service: ModelService
-    private var refused: Set<String> = []
+    private var refused: Set<String> = [], strict: Set<UUID> = []   // models that are not offered here; services that take nothing but the bare question
     private var _problem = ""
     /// Why the last request failed, in words for the user.
     var problem: String { lock.withLock { _problem } }
     var service: ModelService { lock.withLock { _service } }
     func use(_ service: ModelService) {
-        lock.withLock { _service = service; refused.removeAll(); _problem = ""; _session = system }
+        lock.withLock { _service = service; refused = []; strict = []; _problem = ""; _session = system }
     }
     /// Everything used since the app was opened.
     var used: Usage { lock.withLock { _used } }
@@ -34,14 +34,15 @@ final class Brain: @unchecked Sendable {
     private func count(_ u: Usage) { guard u != Usage() else { return }; lock.withLock { _used += u }; onUse?(u) }
     private var session: URLSession { lock.withLock { _session } }
 
-    init() {
+    /// `only` is for trying a service out without choosing it.
+    init(only: ModelService? = nil) {
         let a = URLSessionConfiguration.ephemeral; a.timeoutIntervalForRequest = 20
         let b = URLSessionConfiguration.ephemeral; b.timeoutIntervalForRequest = 20; b.connectionProxyDictionary = [:]
         for config in [a, b] { config.httpShouldSetCookies = false; config.urlCredentialStorage = nil }
         system = URLSession(configuration: a, delegate: NoRedirects(), delegateQueue: nil)
         direct = URLSession(configuration: b, delegate: NoRedirects(), delegateQueue: nil)
         _session = system
-        _service = Connections.restore()
+        _service = only ?? Connections.restore()
     }
 
     deinit { system.invalidateAndCancel(); direct.invalidateAndCancel() }
@@ -88,43 +89,53 @@ final class Brain: @unchecked Sendable {
         return r
     }
 
-    /// An explicit check of a draft or saved profile. Never switch the active service.
-    static func testConnection(_ profile: APIProfile) async -> String {
+    /// Tries a profile out without choosing it: looks for the model in the service's list, then has it pick a button on a made-up screen, as in real use. Nothing of the user's is sent.
+    static func test(_ p: APIProfile) async -> (good: Bool, words: String) {
+        var unknown: Data?
+        switch await list(p) {
+        case .failure(let e): return (false, e.words)
+        case .success(let d): if let d, (try? p.isListed(in: d)) == false { unknown = d }
+        }
+        let b = Brain(only: .custom(p)), c = ContinuousClock.now
+        func button(_ n: String, _ x: CGFloat) -> ScreenItem { ScreenItem(kind: "按钮", name: n, frame: CGRect(x: x, y: 40, width: 80, height: 30)) }
+        let want = button(L("新建文件夹", "New Folder"), 40), others = [button(L("排序", "Sort"), 140), button(L("分享", "Share"), 240)]
+        var screen = ScreenState(); screen.app = L("访达", "Finder"); screen.items = [want] + others
+        let d = await b.decide(DecisionRequest(heard: L("点一下新建文件夹", "Click New Folder"), state: screen, actions: Candidates.build(goal: want.name, state: screen)))
+        let s = String(format: "%.1f", (ContinuousClock.now - c) / .seconds(1))
+        if let d {
+            if case .act(.click(let i)) = d.choice, i.name == want.name { return (true, L("能用，回话 \(s) 秒", "It works. Answered in \(s) s")) }
+            return (false, L("连上了，但它没选对按钮，用起来会常出错", "Connected, but it picked the wrong button, so expect mistakes"))
+        }
+        if let unknown {
+            let names = p.similar(in: unknown).joined(separator: L("、", ", "))
+            return (false, L("连上了，但没有这个模型", "Connected, but there is no such model") + (names.isEmpty ? "" : L("。它有：", ". It has: ") + names))
+        }
+        return (false, b.problem.isEmpty ? L("连上了，但它没按格式回答，换个模型试试", "Connected, but it did not answer in the right form. Try another model") : L("没连上：", "No luck: ") + b.problem)
+    }
+    private struct Refusal: Error { let words: String }
+    /// The models a service offers; nil when it keeps no list, which is no fault.
+    private static func list(_ profile: APIProfile) async -> Result<Data?, Refusal> {
+        func no(_ zh: String, _ en: String) -> Result<Data?, Refusal> { .failure(Refusal(words: L(zh, en))) }
         let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.timeoutIntervalForResource = 15
-        if profile.base.scheme?.lowercased() == "http" { config.connectionProxyDictionary = [:] }
+        config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil; config.timeoutIntervalForResource = 15
+        if profile.isLocal { config.connectionProxyDictionary = [:] }
         let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         do {
-            try Task.checkCancellation()
             let (bytes, response) = try await session.bytes(for: profile.modelsRequest())
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            switch status {
+            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
             case 200: break
-            case 300..<400: return L("已拒绝重定向，请填写最终地址。", "Redirect blocked. Use the final Base URL.")
-            case 401, 403: return L("访问被拒绝，请检查密钥和权限。", "Access denied. Check the API key and permissions.")
-            case 404, 405, 501: return L("未找到 /models。请检查地址，或跳过测试。", "/models unavailable. Check the Base URL or skip this test.")
-            case 429: return L("请求过多，请稍后再试。", "Rate limited. Try again later.")
-            default: return L("模型列表请求失败（HTTP \(status)）。", "Model list request failed (HTTP \(status)).")
+            case 300..<400: return no("这个地址会跳转，请填最终的地址", "This address redirects. Enter the final one")
+            case 401, 403: return no("密钥不对，或者没有权限", "The key is wrong or not allowed in")
+            case 429: return no("请求太多，过一会儿再试", "Too many requests. Try again later")
+            case 500...: return no("对方的服务出错了，过一会儿再试", "The service has a fault. Try again later")
+            default: return .success(nil)
             }
             var data = Data()
-            for try await byte in bytes {
-                guard data.count < 2 * 1024 * 1024 else { return L("模型列表过大。", "Model list too large.") }
-                data.append(byte)
-            }
-            guard let listed = try? profile.isListed(in: data) else {
-                return L("无法识别 /models 返回的列表。", "Invalid response from /models.")
-            }
-            return listed ? L("连接成功，已找到模型。", "Connected. Model listed.")
-                          : L("连接成功，列表中未找到此模型。", "Connected, but the model is not listed.")
-        } catch URLError.timedOut {
-            return L("连接超时，请稍后再试。", "Connection timed out. Try again later.")
-        } catch {
-            return L("无法连接，请检查地址和网络。", "Connection failed. Check the Base URL and network.")
-        }
+            for try await byte in bytes { guard data.count < 2 * 1024 * 1024 else { return .success(nil) }; data.append(byte) }
+            return .success((try? profile.isListed(in: data)) == nil ? nil : data)
+        } catch URLError.timedOut { return no("等太久，没有回音", "No answer in time")
+        } catch { return no(profile.isLocal ? "连不上，这台 Mac 上的模型服务开了吗？" : "连不上，检查一下地址和网络", profile.isLocal ? "Cannot connect. Is the model service on this Mac running?" : "Cannot connect. Check the address and the network") }
     }
 
     /// What OpenRouter says to a key, over whichever route answers first; nil when neither does.
@@ -154,6 +165,7 @@ final class Brain: @unchecked Sendable {
     /// Asks the decision model. If it is slow or refuses, the next model is asked too, and the earliest answer wins.
     func decide(_ q: DecisionRequest) async -> Decision? {
         let c = ContinuousClock.now
+        if case .custom = service { return await line(q) }
         guard let key = service.routerKey else { return nil }
         var models = Self.fastModels.filter { m in lock.withLock { !refused.contains(m) } }
         if models.isEmpty { models = Self.fastModels }
@@ -177,6 +189,21 @@ final class Brain: @unchecked Sendable {
         return d
     }
 
+    /// Other services have no decision models, so the chat model is asked for a single line. That takes a second or two instead of half a second.
+    private func line(_ q: DecisionRequest) async -> Decision? {
+        let c = ContinuousClock.now, t = stream(system: DecisionRequest.lineRules, user: q.lineQuestion, note: false)
+        lock.withLock { _problem = "" }
+        let limit = Task { try await Task.sleep(for: .seconds(20)); t.cancel() }
+        defer { t.cancel(); limit.cancel() }
+        var out = ""
+        do { for try await p in t.pieces { out += p; if out.drop(while: \.isWhitespace).contains(where: \.isNewline) { break } } }   // one line is all that is wanted
+        catch { if !Task.isCancelled { lock.withLock { _problem = (error as? URLError) == nil ? error.localizedDescription : (error as? URLError)?.code == .timedOut ? L("模型超时没回话", "The model took too long") : L("网络不通", "No network") } } }
+        let d = q.decision(line: out)
+        if d == nil, !out.isEmpty { lock.withLock { _problem = L("模型没按格式回答", "the model did not answer in the right form") } }
+        Log.note("chat as fast brain \(Int((ContinuousClock.now - c) / .milliseconds(1))) ms, confidence \(d.map { String(format: "%.2f", $0.confidence) } ?? "-")")
+        return d
+    }
+
     private func ask(_ model: String, _ q: DecisionRequest, key: String, otherRoute: Bool) async -> Decision? {
         let now = session, s = otherRoute ? (now === direct ? system : direct) : now
         do {
@@ -193,12 +220,14 @@ final class Brain: @unchecked Sendable {
     }
 
     enum Failure: LocalizedError {
-        case http(Int), invalidStream
+        case http(Int), invalidStream, cut
         var errorDescription: String? {
             switch self {
             case .http(401): return L("密钥无效", "the key is not valid")
             case .http(402): return L("余额不足", "insufficient provider credit")
+            case .http(429): return L("请求太多，服务商让等一会儿", "too many requests, the provider says to wait")
             case .http(let code): return L("模型服务出错 \(code)", "model service error \(code)")
+            case .cut: return L("模型话没说完就被服务商截断了", "the provider cut the reply short")
             case .invalidStream: return L("模型返回的流式回复无效或不完整", "invalid or incomplete streaming reply")
             }
         }
@@ -208,50 +237,53 @@ final class Brain: @unchecked Sendable {
     struct Talk: Sendable { let pieces: AsyncThrowingStream<String, Error>; let cancel: @Sendable () -> Void }
 
     /// Streams text from the language model.
-    func stream(system sPrompt: String, user: String, picture: Data? = nil, maxTokens: Int = 700) -> Talk {
-        // Take a single snapshot before starting the task, including the credential.
-        let destination = service
+    func stream(system sPrompt: String, user: String, picture: Data? = nil, maxTokens: Int = 700, note: Bool = true) -> Talk {
+        let destination = service   // one look for the whole request, so that address and key always belong together
         let (pieces, k) = AsyncThrowingStream<String, Error>.makeStream()
-        let t = Task {
+        let t = Task { [self] in
             let c = ContinuousClock.now; var first = true
-            let now = self.session
-            let routes: [URLSession]
-            if case .custom(let profile) = destination {
-                routes = [profile.base.scheme?.lowercased() == "http" ? self.direct : self.system]
-            } else { routes = [now, now === self.direct ? self.system : self.direct] }
-            for s in routes {
+            var tries: [(by: URLSession, plain: Bool)], own: APIProfile?
+            if case .custom(let p) = destination {
+                own = p; let s = p.isLocal ? direct : system
+                // A service that refuses the usual settings is asked once more without them, and from then on always like that.
+                tries = lock.withLock { strict.contains(p.id) } ? [(s, true)] : [(s, false), (s, true)]
+            } else { let now = session; tries = [(now, false), (now === direct ? system : direct, false)] }
+            for (n, x) in tries.enumerated() {
                 do {
                     try Task.checkCancellation()
-                    let request = try destination.chat(defaultModel: Self.slow, system: sPrompt, user: user, picture: picture, maxTokens: maxTokens)
-                    let (bytes, r) = try await s.bytes(for: request)
+                    let (bytes, r) = try await x.by.bytes(for: destination.chat(defaultModel: Self.slow, system: sPrompt, user: user, picture: picture, maxTokens: maxTokens, plain: x.plain))
                     let code = (r as? HTTPURLResponse)?.statusCode ?? 0
+                    if own != nil, !x.plain, [400, 422].contains(code) { Log.note("settings refused: http \(code), asking without them"); continue }
                     guard code == 200 else { throw Failure.http(code) }
-                    var complete = false
+                    if let own, x.plain { lock.withLock { _ = strict.insert(own.id) } }
+                    var complete = false, usage = Usage(), thoughts = Thoughts()
+                    defer { count(usage) }
+                    func give(_ s: String) {
+                        guard !s.isEmpty else { return }
+                        if first { first = false; if note { Log.note("slow brain first token \(Int((ContinuousClock.now - c) / .milliseconds(1))) ms") } }
+                        k.yield(s)
+                    }
                     for try await line in bytes.lines where line.hasPrefix("data:") {
                         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
                         if payload == "[DONE]" { complete = true; break }
-                        guard let j = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else {
-                            if case .custom = destination { throw Failure.invalidStream }
-                            continue
-                        }
+                        guard let j = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { if own != nil { throw Failure.invalidStream }; continue }
                         if let error = j["error"], !(error is NSNull) { throw Failure.invalidStream }
-                        self.count(Usage(answer: j))
+                        let u = Usage(answer: j); if u != Usage() { usage = u }   // some services repeat the running total with every piece
                         let choice = (j["choices"] as? [[String: Any]])?.first
-                        if case .custom = destination, let reason = choice?["finish_reason"] as? String {
-                            guard reason == "stop" else { throw Failure.invalidStream }
+                        if let d = (choice?["delta"] as? [String: Any])?["content"] as? String { give(own == nil ? d : thoughts.feed(d)) }
+                        if own != nil, let reason = choice?["finish_reason"] as? String, !reason.isEmpty {
+                            if reason == "length" { throw Failure.cut }
+                            guard !["error", "content_filter"].contains(reason) else { throw Failure.invalidStream }
                             complete = true
                         }
-                        if let d = (choice?["delta"] as? [String: Any])?["content"] as? String, !d.isEmpty {
-                            if first { first = false; Log.note("slow brain first token \(Int((ContinuousClock.now - c) / .milliseconds(1))) ms") }
-                            k.yield(d)
-                        }
                     }
-                    // Do not flush a partial action line on a broken custom stream.
-                    if case .custom = destination, first || !complete { throw Failure.invalidStream }
+                    if own != nil { give(thoughts.finish()) }
+                    // A line that broke off half way must not be carried out.
+                    if own != nil, first || !complete { throw Failure.invalidStream }
                     if first { throw URLError(.cannotParseResponse) }
                     k.finish(); return
                 } catch {
-                    if Task.isCancelled || !first || error is Failure || s !== now || routes.count == 1 { k.finish(throwing: error); return }
+                    if Task.isCancelled || !first || error is Failure || own != nil || n == tries.count - 1 { k.finish(throwing: error); return }
                 }
             }
         }

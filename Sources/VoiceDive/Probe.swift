@@ -1,4 +1,5 @@
 import AppKit
+import DiveCore
 import Carbon.HIToolbox
 import SwiftUI
 
@@ -48,6 +49,22 @@ import SwiftUI
         l.paste("sk-or-made-up"); for _ in 0..<120 where l.step == .checking { try? await Task.sleep(for: .milliseconds(100)) }
         if case .failed(let why) = l.step { good = check("a made-up key is refused", why.contains("不认"), why) && good } else { good = check("a made-up key is refused", false, "\(l.step)") }
         l.start { _ in }; l.cancel(); good = check("can be cancelled", l.step == .idle) && good
+        return services() && good
+    }
+    /// Adding, changing, choosing and deleting services of one's own, with a made-up keychain.
+    private static func services() -> Bool {
+        let b = Brain(only: .openRouter("made-up")), l = Link(b); Connections.pretend = []; var good = true
+        func uses(_ m: String?) -> Bool { if case .custom(let p) = b.service { p.model == m } else { m == nil } }
+        func all() -> [String] { Connections.pretend.map(\.model) }
+        do {
+            let one = try APIProfile(address: "https://one.example/v1", model: "one", key: "k1", images: false), two = try APIProfile(address: "http://localhost:1/v1", model: "two", key: "", images: false)
+            good = check("OpenRouter is the default", uses(nil) && l.step == .done) && good
+            try l.save(one); try l.save(two); good = check("a saved service is used at once", uses("two") && all() == ["one", "two"]) && good
+            l.choose(one); let new = try one.edited(address: "https://one.example/v1", model: "one-b", key: "", images: false)
+            try l.save(new); good = check("a change takes effect at once and keeps its place", uses("one-b") && all() == ["one-b", "two"]) && good
+            try l.remove(two); good = check("deleting another one changes nothing", uses("one-b") && all() == ["one-b"]) && good
+            try l.remove(new); good = check("after deleting the one in use, OpenRouter takes over", uses(nil) && all().isEmpty) && good
+        } catch { good = check("services", false, "\(error)") }
         return good
     }
 

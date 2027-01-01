@@ -236,13 +236,14 @@ import DiveCore
         let phrase = carry.isEmpty && (Reflex.match(text, windows: eyes.state.windows, resolveApp: called) != nil || Reflex.isFiller(text))
         let known = aheadDone?.text == text ? aheadDone?.decision : nil, relayed = carry.isEmpty && passOn(text) != nil   // needs no model
         // The slow brain gets a head start while we make sure the person is done; it is dropped if they go on.
-        if !phrase, !relayed, h.settled, silence >= 0.45, aheadTalk?.text != text, brain.service.routerKey != nil, Endpointer.looksFinished(text) {
+        if !phrase, !relayed, h.settled, silence >= 0.45, aheadTalk?.text != text, brain.service.sideBySide, Endpointer.looksFinished(text) {
             aheadTalk?.talk.cancel(); aheadTalk = nil
+            if brain.service.routerKey == nil { speculate(text) }   // other services are asked once, not at every pause for breath
             if let k = known, case .act = k.choice, k.confidence >= threshold {} else { aheadTalk = (text, talk(text, [])) }
         }
-        switch ends.judge(text, stable: stable, silence: silence, phrase: phrase, finished: known?.finished) {
+        switch ends.judge(text, stable: stable, silence: silence, phrase: phrase, finished: brain.service.routerKey == nil ? nil : known?.finished) {
         case .wait: break
-        case .speculate: if !relayed { speculate(text) }
+        case .speculate: if !relayed, brain.service.routerKey != nil { speculate(text) }
         case .commit: commit(text, stable, silence, phrase ? "phrase" : known == nil ? "quiet" : "model")
         }
     }
@@ -284,7 +285,7 @@ import DiveCore
 
     /// Asks the fast brain before the sentence is confirmed over, to hide the network delay behind the pause.
     private func speculate(_ text: String) {
-        guard brain.service.routerKey != nil, ahead?.text != text else { return }
+        guard ahead?.text != text else { return }
         ahead?.work.cancel()
         let q = ask(text), w = Task { await brain.decide(q) }
         ahead = (text, eyes.state.version, w)
@@ -330,7 +331,7 @@ import DiveCore
         if !Reflex.isQuestion(text) { acknowledge() }   // a question gets its answer and nothing before it
         // Unless the answer is already known, the slow brain starts now as well, so a sentence the fast brain cannot settle loses no time.
         var spare: Brain.Talk?
-        if let k = known, case .act = k.choice, k.confidence >= threshold { begun?.cancel() } else if brain.service.routerKey != nil { spare = begun ?? talk(text, []) }
+        if let k = known, case .act = k.choice, k.confidence >= threshold { begun?.cancel() } else if brain.service.sideBySide { spare = begun ?? talk(text, []) }
         task = Task { await run(text, early?.work, spare) }
     }
     /// Confirms by using the new words straight away.
@@ -598,7 +599,7 @@ import DiveCore
         let t0 = CACurrentMediaTime(); steps = 0
         defer { spare?.cancel(); if !Task.isCancelled { mode = .listening; task = nil } }
         // Talk about the memory itself has nothing to do with the screen, so it skips the fast brain.
-        let ok = (brain.service.routerKey == nil || Notebook.isDirect(goal)) ? await respond(goal, [], spare, 0) : await pursue(goal, first: await early?.value, depth: 0, t0: t0, spare: spare)
+        let ok = Notebook.isDirect(goal) ? await respond(goal, [], spare, 0) : await pursue(goal, first: await early?.value, depth: 0, t0: t0, spare: spare)
         // Every request ends with a word about what came of it.
         if !Task.isCancelled, !closed { finish(ok ? (steps > 0 ? lastAction?.outcome : nil) ?? L("办好了", "Done") : L("这句没办成，换个说法再说一遍", "That didn’t work. Try saying it another way")) }
     }
@@ -609,26 +610,7 @@ import DiveCore
         var history: [String] = [], done: [Action] = [], d = first, unsure = 0, dead = 0
         for step in 0..<12 {
             if Task.isCancelled { return false }
-            if d == nil {
-                mode = .thinking
-                let request = ask(goal, history)
-                // Custom chats start in respond(). Resolve their STEP lines using the same
-                // candidates and action gates, without calling the OpenRouter decisions API.
-                if case .custom = brain.service {
-                    let prompt = Self.rules + """
-                     Choose one action ID from the supplied state. Return only JSON of the form
-                     {"answers":{"next":{"choice":"ID","confidence":0.0},"risky":{"noul":1.0},"single":{"noul":0.0}}}.
-                     Use probabilities from 0 to 1. Use look for a missing visual target or done if already complete.
-                    """
-                    var answer = ""
-                    let chat = brain.stream(system: prompt, user: request.chatPrompt, maxTokens: 180)
-                    defer { chat.cancel() }
-                    do { for try await piece in chat.pieces { answer += piece } }
-                    catch { finish(L("无法判断下一步", "Could not resolve this step")); return false }
-                    d = request.chatDecision(answer)
-                    if d == nil { finish(L("模型没有返回有效动作", "The model returned no valid action")); return false }
-                } else { d = await brain.decide(request) }
-            }
+            if d == nil { mode = .thinking; d = await brain.decide(ask(goal, history)) }
             guard !Task.isCancelled else { return false }
             guard let c = d else {
                 if depth == 0 { return await respond(goal, history, spare, depth) }
@@ -659,6 +641,11 @@ import DiveCore
                 // Clicking the address bar is never the point of a request; the slow brain can open the address at once.
                 if depth == 0, case .click(let i) = a, Page.isAddressBar(i.name), !Page.meansAddressBar(goal) { return await respond(goal, history, step == 0 ? spare : nil, depth) }
                 if depth == 0, step == 0, case .click = a, Page.writesMail(goal) || Page.makesEvent(goal) || Page.wantsNewest(goal) { return await respond(goal, history, spare, depth) }
+                // "When is the review now?" wants an answer, not a click on the line that says so. Chat models would rather do anything than leave a question to the slow brain.
+                if depth == 0, step == 0, Reflex.isQuestion(goal) {
+                    if brain.service.routerKey == nil { return await respond(goal, history, spare, depth) }
+                    if case .click(let i) = a, i.kind == "文字" { return await respond(goal, history, spare, depth) }
+                }
                 if done.last == a { return depth == 0 ? await respond(goal, history, nil, depth) : true }   // repeating itself is being stuck, not being done
                 let v = eyes.state.version
                 guard await act(a, risk: c.risky) else { return false }

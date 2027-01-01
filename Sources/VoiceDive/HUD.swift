@@ -32,7 +32,7 @@ struct HUD: View {
         HStack(spacing: 9) {
             Wave(motion: .still).frame(width: 19, height: 20)
             HStack(spacing: 4) { Key(name: "Q"); Key(name: L("空格", "Space")); Text(L("说话", "Talk")).font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 2) }
-            if agent.used.sessions > 0 { Text(agent.used.tokens > 0 ? "\(agent.used.clock) · \(agent.used.money)" : agent.used.clock).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).help(L("上次会话：", "Last session: ") + agent.used.text) }
+            if agent.used.sessions > 0 { Text(agent.used.short).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).help(L("上次会话：", "Last session: ") + agent.used.text) }
             if agent.silent { loudspeaker }
             Button(action: start) { Image(systemName: "play.fill").font(.system(size: 11)) }.buttonStyle(Dot(tint: Look.blue)).help(L("开始", "Start"))
         }.padding(.leading, 14).padding(.trailing, 8).frame(height: 44)

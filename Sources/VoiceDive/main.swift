@@ -57,12 +57,18 @@ if args.contains("--set-key") {
                                                   model: "fixture-model", key: "mock-custom", images: false)
                     else { exit(2) }
                     if args.contains("--test-connection") {
-                        print(await Brain.testConnection(p))
+                        print(await Brain.test(p).words)
                         exit(0)
                     }
                     let link = Link(a.brain)
                     link.choose(p)
                     guard link.step == .done, a.brain.service.routerKey == nil else { exit(3) }
+                }
+                // A service of one's own, for rehearsals: VOICEDIVE_OWN="address model", with its key on standard input.
+                if let own = ProcessInfo.processInfo.environment["VOICEDIVE_OWN"]?.split(separator: " ").map(String.init) {
+                    guard own.count == 2, let p = try? APIProfile(address: own[0], model: own[1], key: Keychain.given ?? "", images: false) else { print("VOICEDIVE_OWN needs an address, a model and a key that fit together"); exit(2) }
+                    if args.contains("--test-connection") { print(await Brain.test(p).words); exit(0) }
+                    a.brain.use(.custom(p))
                 }
                 await a.rehearse(Array(args[(i + 1)...])); exit(0)
             }

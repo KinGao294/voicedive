@@ -126,6 +126,8 @@ public enum Relay {
         }.joined(separator: "|")
     }
 
+    /// Names that are ordinary words as well. They only mean the agent when it is on this Mac; otherwise "问反重力是什么原理" is a question like any other.
+    static let everyday: Set<String> = ["反重力", "古萝卜", "欧卡", "奥卡"]
     /// Agents whose names may be guessed from the sound. Terminals are left out: a wrong guess there would run a command.
     static let guessable: Set<String> = ["Claude", "Codex", "ChatGPT", "Cursor", "Gemini", "Grok", "Kimi", "DeepSeek", "Perplexity", "Windsurf"]
     /// People whose names sound just like an agent's.
@@ -149,7 +151,7 @@ public enum Relay {
     }
     private static let foreign: [NSRegularExpression] = ["(?:跟|和|对|给|向)\\s*([A-Za-z][A-Za-z .'-]{1,15}?)\(mark)\(saying)\(mark)(.+)$", "(?:让|叫|告诉|通知|转告|问一下|问问|问下|问)\\s*([A-Za-z][A-Za-z.'-]{1,15})(?![A-Za-z])\(mark)(?:\(saying)[，,：:、]+)?\(mark)(.+)$"].map { try! NSRegularExpression(pattern: "^(?:请|麻烦|帮我|替我|你|再)*" + $0) }
 
-    /// `front` says whether "它" has somebody to refer to. `reachable` says which agents are on this Mac: only those are guessed when a foreign name was misheard, and never when `taken` knows the name.
+    /// `front` says whether "它" has somebody to refer to. `reachable` says which agents are on this Mac: only those are guessed when a foreign name was misheard, and never when `taken` knows the name; only those are meant by an everyday word.
     public static func match(_ heard: String, front: Bool, reachable: (String) -> Bool = { _ in false }, taken: (String) -> Bool = { _ in false }) -> Message? {
         let s = heard.trimmingCharacters(in: .whitespacesAndNewlines), all = NSRange(s.startIndex..., in: s)
         for f in forms {
@@ -158,6 +160,7 @@ public enum Relay {
             guard !Reflex.normalize(text).isEmpty else { return nil }
             if ["他", "她", "它"].contains(name) { return front ? Message(nil, text) : nil }
             guard let a = agents.first(where: { squeeze($0.name) == name || $0.heard.contains(name) }) else { return nil }
+            if everyday.contains(name), !reachable(a.name) || text.hasPrefix("姆") { return nil }   // 奥卡姆 is Ockham
             return Message(a.name, text)
         }
         if !s.isEastAsian || s.range(of: #"^\s*(?:please|tell|ask|let|say|message|can|could)\b"#, options: [.regularExpression, .caseInsensitive]) != nil { return englishMatch(s, front: front) }

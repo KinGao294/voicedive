@@ -84,13 +84,16 @@ enum Keychain {
 
 enum Connections {
     private static let account = "custom-api-v1", selection = "customAPIProfileID"
+    /// Stands in for the keychain while the app is being looked at or checked.
+    nonisolated(unsafe) static var pretend: [APIProfile] = []
     static func profiles() throws -> [APIProfile] {
-        if Keychain.given != nil { return [] }
+        if Keychain.given != nil { return pretend }
         let d = try Keychain.data(account)
         if d.isEmpty { return [] }
         return try JSONDecoder().decode([APIProfile].self, from: d).map { try $0.validated() }
     }
     static func store(_ profiles: [APIProfile]) -> Bool {
+        if Keychain.given != nil { pretend = profiles; return true }
         guard let data = try? JSONEncoder().encode(profiles) else { return false }
         return Keychain.store(data, as: account)
     }

@@ -31,7 +31,10 @@ public struct Usage: Codable, Sendable, Equatable {
         let s = Int(seconds), m = s / 60
         return s < 60 ? L("\(s) 秒", "\(s) s") : m < 60 ? L("\(m) 分钟", "\(m) min") : L("\(m / 60) 小时 \(m % 60) 分", "\(m / 60) h \(m % 60) min")
     }
-    private var spent: String { L("\(amount) token · \(money)", "\(amount) tokens · \(money)") }
+    /// Only OpenRouter says what an answer cost; without a price none is shown.
+    private var spent: String { L("\(amount) token", "\(amount) tokens") + (cost > 0 ? " · \(money)" : "") }
+    /// The shortest form: what it cost, or how much it was when nobody said the price.
+    public var short: String { cost > 0 ? "\(clock) · \(money)" : text }
     /// One session, with a running clock.
     public var text: String { tokens > 0 ? "\(clock) · \(spent)" : clock }
     /// Many sessions.
