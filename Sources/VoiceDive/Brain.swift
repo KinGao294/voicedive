@@ -88,6 +88,45 @@ final class Brain: @unchecked Sendable {
         return r
     }
 
+    /// An explicit check of a draft or saved profile. Never switch the active service.
+    static func testConnection(_ profile: APIProfile) async -> String {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 15
+        if profile.base.scheme?.lowercased() == "http" { config.connectionProxyDictionary = [:] }
+        let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        do {
+            try Task.checkCancellation()
+            let (bytes, response) = try await session.bytes(for: profile.modelsRequest())
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            switch status {
+            case 200: break
+            case 300..<400: return L("已拒绝重定向，请填写最终地址。", "Redirect blocked. Use the final Base URL.")
+            case 401, 403: return L("访问被拒绝，请检查密钥和权限。", "Access denied. Check the API key and permissions.")
+            case 404, 405, 501: return L("未找到 /models。请检查地址，或跳过测试。", "/models unavailable. Check the Base URL or skip this test.")
+            case 429: return L("请求过多，请稍后再试。", "Rate limited. Try again later.")
+            default: return L("模型列表请求失败（HTTP \(status)）。", "Model list request failed (HTTP \(status)).")
+            }
+            var data = Data()
+            for try await byte in bytes {
+                guard data.count < 2 * 1024 * 1024 else { return L("模型列表过大。", "Model list too large.") }
+                data.append(byte)
+            }
+            guard let listed = try? profile.isListed(in: data) else {
+                return L("无法识别 /models 返回的列表。", "Invalid response from /models.")
+            }
+            return listed ? L("连接成功，已找到模型。", "Connected. Model listed.")
+                          : L("连接成功，列表中未找到此模型。", "Connected, but the model is not listed.")
+        } catch URLError.timedOut {
+            return L("连接超时，请稍后再试。", "Connection timed out. Try again later.")
+        } catch {
+            return L("无法连接，请检查地址和网络。", "Connection failed. Check the Base URL and network.")
+        }
+    }
+
     /// What OpenRouter says to a key, over whichever route answers first; nil when neither does.
     private func answer(to k: String) async -> (code: Int, by: URLSession)? {
         await withTaskGroup(of: (Int, URLSession)?.self) { g in

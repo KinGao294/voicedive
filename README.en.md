@@ -256,7 +256,7 @@ Everything here is sent along whenever a model is asked, so do not write passwor
 
 ### 3. Swap Fast / Slow Models
 
-Choose **Custom API…** during setup or in **Permissions & Connection… → Give it a brain**. Enter an HTTPS Base URL such as `https://api.example.com/v1` (omit `/chat/completions`), model ID and provider-specific key. Only loopback allows HTTP or an empty key. **Save & Use** stores a profile in Keychain without sending a test request. Add a new profile to change destinations. Switch back to OpenRouter at any time.
+Choose **Custom API…** during setup or in **Permissions & Connection… → Give it a brain**. Enter an HTTPS Base URL such as `https://api.example.com/v1` (omit `/chat/completions`), model ID and provider-specific key. Only loopback allows HTTP or an empty key. **Test Connection** optionally requests `GET /models` with the selected key and checks for the model ID. It sends no chat or screenshots and does not test inference. Skip it if the provider cannot list models. **Save & Use** stores a profile in Keychain without sending a test request. Add a new profile to change destinations. Switch back to OpenRouter at any time.
 
 Use a trusted streaming Chat Completions provider. Screenshots are opt-in and require vision support. Custom mode skips OpenRouter probes, decision endpoints and fallback. Usage may show zero when omitted by the provider. Check its bill for actual charges.
 

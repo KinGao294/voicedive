@@ -56,6 +56,10 @@ if args.contains("--set-key") {
                           let p = try? APIProfile(address: "http://127.0.0.1:\(number)/fixture/v1",
                                                   model: "fixture-model", key: "mock-custom", images: false)
                     else { exit(2) }
+                    if args.contains("--test-connection") {
+                        print(await Brain.testConnection(p))
+                        exit(0)
+                    }
                     let link = Link(a.brain)
                     link.choose(p)
                     guard link.step == .done, a.brain.service.routerKey == nil else { exit(3) }

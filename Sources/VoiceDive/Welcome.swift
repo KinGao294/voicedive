@@ -114,7 +114,7 @@ struct Welcome: View {
                 if case .custom(let p) = link.service {
                     Label(p.model, systemImage: "checkmark.circle.fill").font(.title2).lineLimit(1)
                     Text(p.base.absoluteString).lineLimit(2).truncationMode(.middle)
-                    Text(L("已保存，尚未联网验证", "Saved locally. No connection test performed.")).font(.callout)
+                    Text(L("已保存在本机。可在管理页测试连接。", "Saved locally. Test the connection in Manage custom APIs.")).font(.callout)
                 } else {
                     Text(L("无法读取已选配置，模型已停用。", "Saved profile unavailable. Model access is off."))
                 }

@@ -34,6 +34,25 @@ public struct APIProfile: Codable, Identifiable, Sendable, Equatable {
         secret = value.isEmpty ? nil : value
     }
 
+    /// A manual, read-only check. Do not send chat content or reuse a cached list.
+    public func modelsRequest() throws -> URLRequest {
+        _ = try validated()
+        var request = URLRequest(url: base.appending(path: "models"),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let secret { request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    public func isListed(in data: Data) throws -> Bool {
+        struct ListResponse: Decodable {
+            struct Model: Decodable { let id: String }
+            let data: [Model]
+        }
+        return try JSONDecoder().decode(ListResponse.self, from: data).data.contains { $0.id == model }
+    }
+
     /// Revalidate the stored destination too. Never silently substitute another provider.
     public func validated() throws -> Self {
         let clean = try Self(address: base.absoluteString, model: model, key: secret ?? "", images: images)

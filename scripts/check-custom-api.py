@@ -1,4 +1,4 @@
-"""Exercise the app's debug rehearsal against a loopback-only chat completions fixture."""
+"""Exercise the app's debug rehearsal against a loopback-only chat and model list fixtures."""
 import json
 import os
 import subprocess
@@ -18,9 +18,31 @@ class Fixture(BaseHTTPRequestHandler):
         probe = (self.path == "/" and self.headers.get("User-Agent") == "cursor-port-probe"
                  and "Authorization" not in self.headers and "Cookie" not in self.headers
                  and "Transfer-Encoding" not in self.headers and self.headers.get("Content-Length", "0") == "0")
-        if not probe:
-            self.server.calls.append("unexpected GET")
-        self.send_error(404)
+        if probe:
+            self.send_error(404)
+            return
+        self.server.calls.append("GET " + self.path)
+        if (self.path != "/fixture/v1/models"
+                or self.headers.get("Authorization") != "Bearer mock-custom"
+                or self.headers.get("Content-Length", "0") != "0"
+                or "Transfer-Encoding" in self.headers or "Cookie" in self.headers):
+            self.server.calls.append("bad request")
+            self.send_error(400)
+            return
+        scenario = self.server.scenario
+        if scenario == "timeout":
+            threading.Event().wait(17)
+            return
+        self.send_response(scenario if isinstance(scenario, int) else 200)
+        if scenario in (307, 308):
+            self.send_header("Location", self.server.destination)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write({
+            "listed": b'{"data":[{"id":"fixture-model"}]}',
+            "missing": b'{"data":[{"id":"other"}]}',
+            "invalid": b'{"error":"mock-custom"}',
+        }.get(scenario, b'mock-custom'))
 
     def do_POST(self):
         self.server.calls.append(self.path)
@@ -74,7 +96,7 @@ def listening():
             thread.join()
 
 
-def run(scenario, expected):
+def run(scenario, expected, *, test_connection=False):
     with listening() as server, listening() as other:
         server.scenario = scenario
         server.destination = ("/must-not-follow" if scenario == 307 else
@@ -82,20 +104,29 @@ def run(scenario, expected):
         env = dict(os.environ, VOICEDIVE_FIXTURE_PORT=str(server.server_port))
         for key in ("VOICEDIVE_ALOUD", "OPENROUTER_API_KEY", "VOICEDIVE_FILM"):
             env.pop(key, None)
+        arg = "--test-connection" if test_connection else "What time is the review on Friday?"
+        call = "GET /fixture/v1/models" if test_connection else "/fixture/v1/chat/completions"
         result = subprocess.run(
-            [sys.argv[1], "-lang", "en", "--rehearse", "What time is the review on Friday?"],
+            [sys.argv[1], "-lang", "en", "--rehearse", arg],
             input="mock-router\n", text=True, capture_output=True, timeout=35, env=env, check=True)
-        if other.calls or server.calls != ["/fixture/v1/chat/completions"]:
+        if other.calls or server.calls != [call]:
             raise SystemExit(f"FAIL: {scenario} unexpected request or payload "
                              f"(source={len(server.calls)}, redirect target={len(other.calls)})")
         if any(secret in result.stdout + result.stderr for secret in ("mock-router", "mock-custom")):
             raise SystemExit("FAIL: credential printed")
         if expected not in result.stdout or "partial" in result.stdout:
             raise SystemExit(f"FAIL: {scenario} missing expected reply/error or ran a partial action")
-        print("PASS", scenario, "one text-only request, no redirect or credential output")
+        print("PASS", scenario, call, "one request, no redirect or credential output")
 
 
 if __name__ == "__main__":
+    for case, message in [
+        ("listed", "Connected. Model listed."), ("missing", "model is not listed"),
+        ("invalid", "Invalid response"), (401, "Access denied"), (403, "Access denied"),
+        (404, "/models unavailable"), (429, "Rate limited"), (503, "HTTP 503"),
+        (307, "Redirect blocked"), (308, "Redirect blocked"), ("timeout", "Connection timed out"),
+    ]:
+        run(case, message, test_connection=True)
     for case in ("done", "stop"):
         run(case, "fixture-reply")
     for status in (307, 308, 429):

@@ -70,6 +70,7 @@ struct ModelServiceTests {
         let service = ModelService.restore(selection: p.id.uuidString, profiles: [bad]) { "mock-router" }
         #expect(!service.connected)
         #expect(throws: APIProfile.Invalid.self) { try request(.custom(bad)) }
+        #expect(throws: APIProfile.Invalid.self) { try bad.modelsRequest() }
     }
 
     @Test func missingCustomCredentialFailsClosed() {
@@ -83,6 +84,30 @@ struct ModelServiceTests {
             let p = try APIProfile(address: "http://\(host):8080/v1", model: "local", key: "", images: false)
             let r = try request(.custom(p))
             #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
+        }
+    }
+
+    @Test func connectionTestIsReadOnlyAndUsesOnlyTheSelectedCredential() throws {
+        let remote = try APIProfile(address: "https://example.org/edge/v1/", model: "private/model", key: "mock-a", images: true)
+        let check = try remote.modelsRequest()
+        #expect(check.url?.absoluteString == "https://example.org/edge/v1/models")
+        #expect(check.httpMethod == "GET")
+        #expect(check.httpBody == nil)
+        #expect(check.value(forHTTPHeaderField: "Authorization") == "Bearer mock-a")
+        #expect(check.cachePolicy == .reloadIgnoringLocalCacheData)
+        let local = try APIProfile(address: "http://127.0.0.1:8800", model: "b", key: "", images: false)
+        let other = try local.modelsRequest()
+        #expect(other.url?.absoluteString == "http://127.0.0.1:8800/models")
+        #expect(other.value(forHTTPHeaderField: "Authorization") == nil)
+    }
+
+    @Test func modelListRequiresExactIDAndValidResponse() throws {
+        let p = try APIProfile(address: "http://localhost/v1", model: "qwen", key: "", images: false)
+        #expect(try p.isListed(in: Data(#"{"data":[{"id":"other"},{"id":"qwen","object":"model"}]}"#.utf8)))
+        #expect(try !p.isListed(in: Data(#"{"data":[{"id":"qwen:latest"}]}"#.utf8)))
+        #expect(try !p.isListed(in: Data(#"{"data":[]}"#.utf8)))
+        for payload in ["not-json", #"{"error":"denied"}"#, #"{"data":[{}]}"#] {
+            #expect(throws: DecodingError.self) { try p.isListed(in: Data(payload.utf8)) }
         }
     }
 
