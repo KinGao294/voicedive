@@ -1,22 +1,32 @@
 import Foundation
 import DiveCore
 
+/// Never let URLSession replay a bearer token, prompt or screenshot at a redirect target.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
 /// Talks to the models. Keeps connections warm and uses whichever network route answers first.
 final class Brain: @unchecked Sendable {
     /// Tried in order; one that refuses (for example because it is not offered in this region) is skipped for the rest of the run.
     static let fastModels = UserDefaults.standard.stringArray(forKey: "fastModels") ?? ["perplexity/guardian-1-decider", "nvidia/nemotron-3.5-decision-8b", "cloudflare/clef-flash", "subquadratic/subq-snap-1.3"]
     static let slow = UserDefaults.standard.string(forKey: "slowModel") ?? "qwen/qwen3.8-flash"
-    private let base = URL(string: "https://openrouter.ai/api/v1/")!
+    private static let base = URL(string: "https://openrouter.ai/api/v1/")!
     private let system: URLSession, direct: URLSession
     private let lock = NSLock()
     private var _session: URLSession
     private var _used = Usage()
-    private var _key: String?
+    private var _service: ModelService
     private var refused: Set<String> = []
     private var _problem = ""
     /// Why the last request failed, in words for the user.
     var problem: String { lock.withLock { _problem } }
-    var key: String? { get { lock.withLock { _key } } set { lock.withLock { _key = newValue } } }
+    var service: ModelService { lock.withLock { _service } }
+    func use(_ service: ModelService) {
+        lock.withLock { _service = service; refused.removeAll(); _problem = ""; _session = system }
+    }
     /// Everything used since the app was opened.
     var used: Usage { lock.withLock { _used } }
     /// Called after every answer with what it took.
@@ -27,20 +37,25 @@ final class Brain: @unchecked Sendable {
     init() {
         let a = URLSessionConfiguration.ephemeral; a.timeoutIntervalForRequest = 20
         let b = URLSessionConfiguration.ephemeral; b.timeoutIntervalForRequest = 20; b.connectionProxyDictionary = [:]
-        system = URLSession(configuration: a); direct = URLSession(configuration: b); _session = system
-        _key = Keychain.read().flatMap { $0.isEmpty ? nil : $0 }
+        for config in [a, b] { config.httpShouldSetCookies = false; config.urlCredentialStorage = nil }
+        system = URLSession(configuration: a, delegate: NoRedirects(), delegateQueue: nil)
+        direct = URLSession(configuration: b, delegate: NoRedirects(), delegateQueue: nil)
+        _session = system
+        _service = Connections.restore()
     }
+
+    deinit { system.invalidateAndCancel(); direct.invalidateAndCancel() }
 
     /// Opens connections and picks the faster of the system proxy and a direct route.
     func warm() async {
-        guard key != nil else { return }
+        guard let key = service.routerKey else { return }
         let best = await withTaskGroup(of: (URLSession, Double)?.self) { g -> (URLSession, Double)? in
             for s in [system, direct] {
                 g.addTask {
                     var t = 0.0
                     for i in 0..<3 {
                         let c = ContinuousClock.now
-                        guard let (_, r) = try? await s.data(for: self.request("key", nil, timeout: 4)), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+                        guard let (_, r) = try? await s.data(for: Self.routerRequest("key", nil, key: key, timeout: 4)), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
                         if i > 0 { t += (ContinuousClock.now - c) / .milliseconds(1) }
                     }
                     return (s, t / 2)
@@ -55,19 +70,21 @@ final class Brain: @unchecked Sendable {
 
     /// Keeps both connections open between commands, so none of them pays for a new handshake.
     func keepWarm() async {
+        guard case .openRouter = service else { return }
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled, key != nil else { continue }
-            async let a = try? system.data(for: request("key", nil, timeout: 4))
-            async let b = try? direct.data(for: request("key", nil, timeout: 4))
+            guard !Task.isCancelled, let key = service.routerKey else { continue }
+            async let a = try? system.data(for: Self.routerRequest("key", nil, key: key, timeout: 4))
+            async let b = try? direct.data(for: Self.routerRequest("key", nil, key: key, timeout: 4))
             _ = await (a, b)
         }
     }
 
-    private func request(_ path: String, _ body: Data?, timeout: Double) -> URLRequest {
+    private static func routerRequest(_ path: String, _ body: Data?, key: String?, timeout: Double) -> URLRequest {
         var r = URLRequest(url: base.appending(path: path), timeoutInterval: timeout)
         r.httpMethod = body == nil ? "GET" : "POST"; r.httpBody = body
-        r.setValue("Bearer \(key ?? "")", forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let key { r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return r
     }
 
@@ -76,7 +93,7 @@ final class Brain: @unchecked Sendable {
         await withTaskGroup(of: (Int, URLSession)?.self) { g in
             for s in [system, direct] {
                 g.addTask {
-                    var r = self.request("key", nil, timeout: 10); r.setValue("Bearer \(k)", forHTTPHeaderField: "Authorization")
+                    let r = Self.routerRequest("key", nil, key: k, timeout: 10)
                     return ((try? await s.data(for: r))?.1 as? HTTPURLResponse).map { ($0.statusCode, s) }
                 }
             }
@@ -89,7 +106,7 @@ final class Brain: @unchecked Sendable {
     /// Turns the code from the browser sign-in into a key. The code works once, so it is sent once, over a route that is known to work.
     func redeem(code: String, verifier: String) async -> String? {
         guard let route = await answer(to: "none")?.by, let body = try? JSONSerialization.data(withJSONObject: ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"]) else { Log.note("sign-in: network unreachable"); return nil }
-        var r = request("auth/keys", body, timeout: 15); r.setValue(nil, forHTTPHeaderField: "Authorization")
+        let r = Self.routerRequest("auth/keys", body, key: nil, timeout: 15)
         guard let (d, a) = try? await route.data(for: r), let c = (a as? HTTPURLResponse)?.statusCode else { Log.note("sign-in: no answer"); return nil }
         Log.note("sign-in answered: http \(c)")
         return c == 200 ? (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["key"] as? String : nil
@@ -98,12 +115,13 @@ final class Brain: @unchecked Sendable {
     /// Asks the decision model. If it is slow or refuses, the next model is asked too, and the earliest answer wins.
     func decide(_ q: DecisionRequest) async -> Decision? {
         let c = ContinuousClock.now
+        guard let key = service.routerKey else { return nil }
         var models = Self.fastModels.filter { m in lock.withLock { !refused.contains(m) } }
         if models.isEmpty { models = Self.fastModels }
         let d = await withTaskGroup(of: Decision?.self) { g -> Decision? in
             // The first model is asked over both routes at once; the next model joins if both are slow or fail.
             var next = models.makeIterator(), open = 0
-            func send(_ m: String?, other: Bool) { if let m { open += 1; g.addTask { await self.ask(m, q, otherRoute: other) } } }
+            func send(_ m: String?, other: Bool) { if let m { open += 1; g.addTask { await self.ask(m, q, key: key, otherRoute: other) } } }
             let first = next.next()
             send(first, other: false); send(first, other: true)
             g.addTask { try? await Task.sleep(for: .milliseconds(900)); return nil }; open += 1
@@ -120,10 +138,10 @@ final class Brain: @unchecked Sendable {
         return d
     }
 
-    private func ask(_ model: String, _ q: DecisionRequest, otherRoute: Bool) async -> Decision? {
+    private func ask(_ model: String, _ q: DecisionRequest, key: String, otherRoute: Bool) async -> Decision? {
         let now = session, s = otherRoute ? (now === direct ? system : direct) : now
         do {
-            let (data, r) = try await s.data(for: request("decisions", q.body(model: model), timeout: 3))
+            let (data, r) = try await s.data(for: Self.routerRequest("decisions", q.body(model: model), key: key, timeout: 3))
             let code = (r as? HTTPURLResponse)?.statusCode ?? 0
             if code == 200 {
                 if otherRoute, !Task.isCancelled { lock.withLock { _session = s } }
@@ -135,37 +153,45 @@ final class Brain: @unchecked Sendable {
         return nil
     }
 
-    enum Failure: LocalizedError { case http(Int); var errorDescription: String? { switch self { case .http(let c): c == 401 ? L("密钥无效", "the key is not valid") : c == 402 ? L("余额不足", "the OpenRouter balance is used up") : L("模型服务出错 \(c)", "model service error \(c)") } } }
+    enum Failure: LocalizedError { case http(Int); var errorDescription: String? { switch self { case .http(let c): c == 401 ? L("密钥无效", "the key is not valid") : c == 402 ? L("余额不足", "insufficient provider credit") : L("模型服务出错 \(c)", "model service error \(c)") } } }
 
     /// A reply that starts arriving at once and is kept until somebody reads it or cancels it.
     struct Talk: Sendable { let pieces: AsyncThrowingStream<String, Error>; let cancel: @Sendable () -> Void }
 
     /// Streams text from the language model.
-    func stream(system s: String, user: String, picture: Data? = nil, maxTokens: Int = 700) -> Talk {
-        var content: Any = user
-        if let p = picture { content = [["type": "text", "text": user], ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(p.base64EncodedString())"]]] }
-        let body = try? JSONSerialization.data(withJSONObject: ["model": Self.slow, "stream": true, "max_tokens": maxTokens, "temperature": 0.2, "reasoning": ["enabled": false], "usage": ["include": true],
-                                                                "messages": [["role": "system", "content": s], ["role": "user", "content": content]]] as [String: Any])
+    func stream(system sPrompt: String, user: String, picture: Data? = nil, maxTokens: Int = 700) -> Talk {
+        // Take a single snapshot before starting the task, including the credential.
+        let destination = service
         let (pieces, k) = AsyncThrowingStream<String, Error>.makeStream()
         let t = Task {
             let c = ContinuousClock.now; var first = true
             let now = self.session
-            for s in [now, now === self.direct ? self.system : self.direct] {   // the other route takes over if this one says nothing
+            let routes: [URLSession]
+            if case .custom(let profile) = destination {
+                routes = [profile.base.scheme?.lowercased() == "http" ? self.direct : self.system]
+            } else { routes = [now, now === self.direct ? self.system : self.direct] }
+            for s in routes {
                 do {
-                    let (bytes, r) = try await s.bytes(for: self.request("chat/completions", body, timeout: 7))
+                    try Task.checkCancellation()
+                    let request = try destination.chat(defaultModel: Self.slow, system: sPrompt, user: user, picture: picture, maxTokens: maxTokens)
+                    let (bytes, r) = try await s.bytes(for: request)
                     let code = (r as? HTTPURLResponse)?.statusCode ?? 0
                     guard code == 200 else { throw Failure.http(code) }
-                    for try await line in bytes.lines where line.hasPrefix("data: {") {
-                        guard let j = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8)) as? [String: Any] else { continue }
+                    for try await line in bytes.lines where line.hasPrefix("data:") {
+                        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                        if payload == "[DONE]" { break }
+                        guard let j = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { continue }
+                        if j["error"] != nil { throw URLError(.cannotParseResponse) }
                         self.count(Usage(answer: j))
                         if let d = ((j["choices"] as? [[String: Any]])?.first?["delta"] as? [String: Any])?["content"] as? String, !d.isEmpty {
                             if first { first = false; Log.note("slow brain first token \(Int((ContinuousClock.now - c) / .milliseconds(1))) ms") }
                             k.yield(d)
                         }
                     }
+                    if first { throw URLError(.cannotParseResponse) }
                     k.finish(); return
                 } catch {
-                    if Task.isCancelled || !first || error is Failure || s !== now { k.finish(throwing: error); return }
+                    if Task.isCancelled || !first || error is Failure || s !== now || routes.count == 1 { k.finish(throwing: error); return }
                 }
             }
         }

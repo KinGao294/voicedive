@@ -49,7 +49,19 @@ if args.contains("--set-key") {
     if let i = args.firstIndex(of: "--rehearse") {
         MainActor.assumeIsolated {
             let app = NSApplication.shared; app.setActivationPolicy(.prohibited); let a = Agent()
-            Task { await a.rehearse(Array(args[(i + 1)...])); exit(0) }
+            Task {
+                // Test only. Never forward stdin or a saved credential to a test server.
+                if let port = ProcessInfo.processInfo.environment["VOICEDIVE_FIXTURE_PORT"] {
+                    guard let number = UInt16(port), number > 0,
+                          let p = try? APIProfile(address: "http://127.0.0.1:\(number)/fixture/v1",
+                                                  model: "fixture-model", key: "mock-custom", images: false)
+                    else { exit(2) }
+                    let link = Link(a.brain)
+                    link.choose(p)
+                    guard link.step == .done, a.brain.service.routerKey == nil else { exit(3) }
+                }
+                await a.rehearse(Array(args[(i + 1)...])); exit(0)
+            }
             app.run()
         }
     } else if let i = args.firstIndex(of: "--probe-do") {

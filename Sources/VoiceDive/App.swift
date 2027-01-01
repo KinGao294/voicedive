@@ -33,7 +33,7 @@ import DiveCore
         item.menu = m
         hotkey = Hotkey { [weak self] in MainActor.assumeIsolated { self?.toggle() } }
         watch = agent.$mode.map { $0 != .off }.removeDuplicates().sink { [weak self] on in self?.item.button?.image = Look.menuBar(on: on) }
-        if !Setup.finished, Permission.missing.isEmpty, agent.brain.key != nil { Setup.finished = true }   // set up by an earlier version
+        if !Setup.finished, Permission.missing.isEmpty, agent.brain.service.connected { Setup.finished = true }   // set up by an earlier version
         guard Setup.finished else { openSetup(); return }
         panel.show()   // stays when a session ends; only the menu puts it away
         if !CommandLine.arguments.contains("--quiet") { toggle() }   // an update in the background must not switch the microphone on
@@ -76,7 +76,7 @@ import DiveCore
     }
 
     @objc func toggle() {
-        guard Setup.finished else { openSetup(); return }
+        guard Setup.finished, welcome == nil else { openSetup(); return }
         if agent.mode == .off { panel.show() }
         agent.toggle()
     }

@@ -40,6 +40,15 @@ import DiveCore
             setup.page = p; setup.missing = p == .permissions ? [.screen, .control] : []; setup.asked = [.screen]
             await shoot("welcome-\(i)", out, WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { agent.example }, done: {})))
         }
+        if only == nil || "welcome-custom".contains(only!) {
+            setup.page = .model
+            setup.link.choose(try! APIProfile(address: "https://api.example.com/v1", model: "fixture-model", key: "mock-custom", images: false))
+            await shoot("welcome-custom", out, WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { agent.example }, done: {})))
+        }
+        if only == nil || "welcome-form".contains(only!) {
+            setup.page = .model
+            await shoot("welcome-form", out, WelcomeWindow(Welcome(setup: setup, link: setup.link, agents: icons, example: { agent.example }, editingAPI: true, done: {})))
+        }
         UserDefaults.standard.set(was, forKey: "setupPage")
         guard only == nil || "poster".contains(only!) else { return }
         let lines: [(String, String, Agent.Mode)] = [(L("往下滑到评论区", "Scroll down to the comments"), L("往下滚动", "Scroll down"), .acting), (L("让 Claude 把测试跑一遍，有错就修好", "Tell Claude to run the tests and fix what fails"), L("跟 Claude 说了", "Told Claude"), .listening), (L("他刚才说了什么？", "What did Emma just say?"), L("张伟说周五的评审改到下午三点，还问你材料准备好了没有。", "Emma moved Friday's review to 3 pm and asks if your slides are ready."), .listening)]

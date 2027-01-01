@@ -49,20 +49,60 @@ enum Permission: String, CaseIterable, Identifiable {
 
 enum Keychain {
     static let service = "VoiceDive", account = "openrouter"
-    private static var base: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account] }
-    /// Set for test runs, which get the key on standard input: an unsigned build reading the keychain makes macOS ask for the password every time.
+    /// A fixture must never touch the user's Keychain or saved selection.
     nonisolated(unsafe) static var given: String?
+    private static func query(_ name: String) -> [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: name]
+    }
+    static func data(_ name: String) throws -> Data {
+        guard given == nil else { throw CocoaError(.fileReadNoPermission) }
+        var q = query(name); q[kSecReturnData] = true
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecItemNotFound { return Data() }
+        guard status == errSecSuccess, let data = out as? Data else { throw CocoaError(.fileReadUnknown) }
+        return data
+    }
     static func read() -> String? {
         if let given { return given }
-        var q = base; q[kSecReturnData] = true
-        var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        guard let d = try? data(account), !d.isEmpty else { return nil }
         return String(data: d, encoding: .utf8)
     }
-    @discardableResult static func write(_ s: String) -> Bool {
-        SecItemDelete(base as CFDictionary)
-        var q = base; q[kSecValueData] = Data(s.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
+    static func store(_ data: Data, as name: String) -> Bool {
+        guard given == nil else { return false }
+        var q = query(name)
+        let change: [CFString: Any] = [kSecValueData: data]
+        let status = SecItemUpdate(q as CFDictionary, change as CFDictionary)
+        if status != errSecItemNotFound { return status == errSecSuccess }
+        q[kSecValueData] = data
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+    @discardableResult static func write(_ s: String) -> Bool {
+        store(Data(s.trimmingCharacters(in: .whitespacesAndNewlines).utf8), as: account)
+    }
+}
+
+enum Connections {
+    private static let account = "custom-api-v1", selection = "customAPIProfileID"
+    static func profiles() throws -> [APIProfile] {
+        if Keychain.given != nil { return [] }
+        let d = try Keychain.data(account)
+        if d.isEmpty { return [] }
+        return try JSONDecoder().decode([APIProfile].self, from: d).map { try $0.validated() }
+    }
+    static func store(_ profiles: [APIProfile]) -> Bool {
+        guard let data = try? JSONEncoder().encode(profiles) else { return false }
+        return Keychain.store(data, as: account)
+    }
+    static func select(_ profile: APIProfile?) {
+        guard Keychain.given == nil else { return }
+        UserDefaults.standard.set(profile?.id.uuidString, forKey: selection)
+    }
+    static func restore() -> ModelService {
+        if let given = Keychain.given { return .openRouter(given) }
+        guard let saved = UserDefaults.standard.object(forKey: selection) else { return .openRouter(Keychain.read()) }
+        guard let id = saved as? String else { return .unavailable }
+        return ModelService.restore(selection: id, profiles: try? profiles(), router: Keychain.read)
     }
 }
 

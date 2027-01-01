@@ -3,7 +3,7 @@ import SwiftUI
 import DiveCore
 
 /// Said wherever a permission or the key is asked for. Keep in step with the privacy section of the README.
-var notice: String { L("你说的话、屏幕上的文字和记忆文档，有时还有截图，会发给 OpenRouter 上的模型。录音不上传。", "What you say, the text on your screen and your memory document, and sometimes a screenshot, go to models on OpenRouter. Recordings are never uploaded.") }
+var notice: String { L("你说的话、屏幕文字、记忆文档和可能的截图会发给所选模型服务。录音不上传。", "Your words, screen text, memory and sometimes screenshots go to the selected provider. Recordings stay on this Mac.") }
 
 /// What has to be in place before the first session, and how far the user has got.
 @MainActor final class Setup: ObservableObject {
@@ -28,9 +28,10 @@ struct Welcome: View {
     @ObservedObject var setup: Setup
     @ObservedObject var link: Link
     let agents: [(name: String, icon: NSImage)], example: () -> String, done: () -> Void, language: (Lang) -> Void
+    @State private var editingAPI = false
     @State private var pasting = false
     @State private var key = ""
-    init(setup: Setup, link: Link, agents: [(name: String, icon: NSImage)], example: @escaping () -> String, language: @escaping (Lang) -> Void = { _ in }, done: @escaping () -> Void) { self.setup = setup; self.link = link; self.agents = agents; self.example = example; self.language = language; self.done = done }
+    init(setup: Setup, link: Link, agents: [(name: String, icon: NSImage)], example: @escaping () -> String, language: @escaping (Lang) -> Void = { _ in }, editingAPI: Bool = false, done: @escaping () -> Void) { self._editingAPI = State(initialValue: editingAPI); self.setup = setup; self.link = link; self.agents = agents; self.example = example; self.language = language; self.done = done }
 
     var body: some View {
         ZStack {
@@ -56,7 +57,7 @@ struct Welcome: View {
         }
         .frame(width: 640, height: 560).foregroundStyle(.white).environment(\.colorScheme, .dark).tint(.white)
     }
-    private func go(_ p: Setup.Page) { withAnimation(.smooth(duration: 0.4)) { setup.page = p } }
+    private func go(_ p: Setup.Page) { key = ""; editingAPI = false; withAnimation(.smooth(duration: 0.4)) { setup.page = p } }
     private func title(_ s: String, _ sub: String) -> some View {
         VStack(spacing: 10) {
             Text(s).font(.system(size: 32, weight: .semibold)).accessibilityAddTraits(.isHeader)
@@ -101,7 +102,32 @@ struct Welcome: View {
         .animation(.spring(duration: 0.4, bounce: 0.35), value: ok)
     }
 
-    private var model: some View {
+    @ViewBuilder private var model: some View {
+        if editingAPI {
+            CustomAPIForm(link: link) { editingAPI = false }
+        } else if case .openRouter = link.service {
+            router
+        } else {
+            VStack(spacing: 16) {
+                title(L("自定义 API", "Custom API"), L("使用兼容 OpenAI 的聊天接口", "Using OpenAI-compatible chat completions"))
+                Spacer()
+                if case .custom(let p) = link.service {
+                    Label(p.model, systemImage: "checkmark.circle.fill").font(.title2).lineLimit(1)
+                    Text(p.base.absoluteString).lineLimit(2).truncationMode(.middle)
+                    Text(L("已保存，尚未联网验证", "Saved locally. No connection test performed.")).font(.callout)
+                } else {
+                    Text(L("无法读取已选配置，模型已停用。", "Saved profile unavailable. Model access is off."))
+                }
+                Button(L("管理自定义 API", "Manage custom APIs")) { editingAPI = true }.buttonStyle(Pill(quiet: true))
+                Button(L("切换到 OpenRouter", "Switch to OpenRouter")) { link.choose(nil) }.buttonStyle(.plain)
+                Spacer()
+                privacy(notice)
+                next(ready: link.step == .done) { go(.ready) }
+            }
+        }
+    }
+
+    private var router: some View {
         VStack(spacing: 0) {
             title(L("接上大脑", "Give it a brain"), L("听和看都在本机完成，想下一步怎么做要请教模型。\n用你自己的 OpenRouter 账号，按用量付费。", "Hearing and seeing happen on this Mac. Deciding what to do takes a model.\nUse your own OpenRouter account and pay for what you use."))
             Spacer()
@@ -124,6 +150,8 @@ struct Welcome: View {
                 }
             }.frame(height: 128, alignment: .top)
             Spacer()
+            Button(L("自定义 API…", "Custom API…")) { key = ""; pasting = false; editingAPI = true }
+                .buttonStyle(.plain).underline().disabled(!link.canSwitch).padding(.bottom, 10)
             privacy(notice + L("密钥只存进这台 Mac 的钥匙串。", " Your key stays in this Mac’s keychain."))
             next(ready: link.step == .done) { go(.ready) }
         }

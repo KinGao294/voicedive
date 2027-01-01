@@ -10,7 +10,17 @@ import DiveCore
     @Published private(set) var step = Step.idle
     private let brain: Brain
     private var listener: NWListener?, verifier = "", state = "", giveUp: Task<Void, Never>?
-    init(_ b: Brain) { brain = b; if b.key != nil { step = .done } }
+    init(_ b: Brain) { brain = b; if b.service.connected { step = .done } }
+
+    var service: ModelService { brain.service }
+    var canSwitch: Bool { step != .waiting && step != .checking }
+    func choose(_ profile: APIProfile?) {
+        guard canSwitch else { return }
+        Connections.select(profile)
+        if let profile { brain.use(.custom(profile)) }
+        else { brain.use(.openRouter(Keychain.read())) }
+        step = brain.service.connected ? .done : .idle
+    }
 
     static func random() -> String { Data((0..<32).map { _ in UInt8.random(in: 0...255) }).urlSafe }
     static func challenge(_ v: String) -> String { Data(SHA256.hash(data: Data(v.utf8))).urlSafe }
@@ -29,6 +39,7 @@ import DiveCore
     }
 
     func start(open: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+        guard case .openRouter = service, canSwitch else { return }
         cancel(); verifier = Self.random(); state = Self.random(); step = .waiting
         let p = NWParameters.tcp; p.requiredInterfaceType = .loopback
         guard let l = try? NWListener(using: p) else { step = .failed(L("没能打开本机的回传地址，可以改用粘贴密钥", "Could not open the return address on this Mac. You can paste a key instead")); return }
@@ -45,7 +56,7 @@ import DiveCore
         l.start(queue: .main)
         giveUp = Task { try? await Task.sleep(for: .seconds(600)); if !Task.isCancelled { cancel(); step = .failed(L("等太久了，再点一次", "That took too long. Click once more")) } }   // the code is good for ten minutes
     }
-    func cancel() { close(); if step == .waiting { step = brain.key == nil ? .idle : .done } }
+    func cancel() { close(); if step == .waiting { step = brain.service.connected ? .done : .idle } }
     private func close() { giveUp?.cancel(); giveUp = nil; listener?.cancel(); listener = nil }
 
     private func serve(_ c: NWConnection) {
@@ -64,7 +75,11 @@ import DiveCore
     /// Checks a pasted key with OpenRouter before keeping it.
     func paste(_ s: String) {
         let k = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !k.isEmpty else { return }
+        guard case .openRouter = service, canSwitch, !k.isEmpty else { return }
+        guard k.hasPrefix("sk-or-"), k.utf8.allSatisfy({ (33...126).contains($0) }) else {
+            step = .failed(L("这里只能粘贴 OpenRouter 密钥，其他服务请选择自定义 API", "Use an OpenRouter key here or choose Custom API."))
+            return
+        }
         close(); step = .checking
         Task {
             switch await brain.accepts(k) {
@@ -74,7 +89,10 @@ import DiveCore
             }
         }
     }
-    private func accept() { brain.key = Keychain.read(); step = .done; Task { await brain.warm() } }
+    private func accept() {
+        guard let key = Keychain.read(), !key.isEmpty else { step = .failed(L("无法读取钥匙串", "Could not read Keychain")); return }
+        brain.use(.openRouter(key)); step = .done; Task { await brain.warm() }
+    }
 
     private static func html(ok: Bool) -> String {
         """

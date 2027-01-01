@@ -134,7 +134,7 @@ From that moment on, saying *"Open Ouka"* resolves straight to **Orca** before a
 
 ## Real Cost: About 20 Cents an Hour
 
-VoiceDive splits every utterance across three lanes — **Local Zero-Cost**, **Fast Brain**, and **Slow Brain** — so you only pay OpenRouter when reasoning is genuinely needed:
+By default, VoiceDive splits every utterance across three lanes — **Local Zero-Cost**, **Fast Brain**, and **Slow Brain** — so you only pay OpenRouter when reasoning is genuinely needed:
 
 - **Measured non-stop session**: With the built-in session clock running, 17 minutes of continuous talking (~100 commands, nearly 600 model calls, 1.48M tokens) cost **$0.057** — roughly **$0.20 per hour** of non-stop heavy use.
 - **Six full days of heavy development & testing**: **$0.48 USD total**.
@@ -256,6 +256,10 @@ Everything here is sent along whenever a model is asked, so do not write passwor
 
 ### 3. Swap Fast / Slow Models
 
+Choose **Custom API…** during setup or in **Permissions & Connection… → Give it a brain**. Enter an HTTPS Base URL such as `https://api.example.com/v1` (omit `/chat/completions`), model ID and provider-specific key. Only loopback allows HTTP or an empty key. **Save & Use** stores a profile in Keychain without sending a test request. Add a new profile to change destinations. Switch back to OpenRouter at any time.
+
+Use a trusted streaming Chat Completions provider. Screenshots are opt-in and require vision support. Custom mode skips OpenRouter probes, decision endpoints and fallback. Usage may show zero when omitted by the provider. Check its bill for actual charges.
+
 Override default OpenRouter models anytime via `defaults`:
 
 ```sh
@@ -293,8 +297,8 @@ See **[docs/development.md](docs/development.md)** (Chinese) for rehearsals (`sc
 
 | Scope | What's Included |
 | :--- | :--- |
-| **Stays on your Mac** | Audio recordings, on-device speech recognition, OCR & screen stream, spoken TTS replies, timings-only log (`~/Library/Logs/VoiceDive.log`), numeric daily usage stats (`~/Library/Application Support/VoiceDive/usage.json`), OpenRouter API key (macOS Keychain) |
-| **Sent to OpenRouter (non-local commands only)** | Your spoken text and recent turns, buttons/text in the active window (**including chats**, plus a screenshot when visual lookup is needed), titles of other windows, and your memory document |
+| **Stays on your Mac** | Audio recordings, on-device speech recognition, OCR & screen stream, spoken TTS replies, timings-only log (`~/Library/Logs/VoiceDive.log`), numeric daily usage stats (`~/Library/Application Support/VoiceDive/usage.json`), local copies of profiles and keys (macOS Keychain) |
+| **Sent to the chosen provider (default OpenRouter), authenticated with its key** | Your spoken text and recent turns, buttons/text in the active window (**including chats**, plus a screenshot when visual lookup is needed), titles of other windows, and your memory document |
 
 **Hardcoded local safety rules (`Gate.swift` — models cannot override them):**
 - **Password managers & secure fields off-limits**: 1Password, Bitwarden, Apple Passwords, Keychain Access, KeePassXC, LastPass, Dashlane, Enpass, and system auth dialogs are never read, sent, or operated; password fields never receive keystrokes; secrets are refused by the memory doc.

@@ -1,0 +1,86 @@
+import Foundation
+import Testing
+@testable import DiveCore
+
+struct ModelServiceTests {
+    private func request(_ service: ModelService, image: Data? = nil) throws -> URLRequest {
+        try service.chat(defaultModel: "router-default", system: "fixture", user: "hello", picture: image, maxTokens: 123)
+    }
+    private func body(_ r: URLRequest) throws -> [String: Any] {
+        let data = try #require(r.httpBody)
+        return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    @Test func defaultRemainsOpenRouter() throws {
+        let service = ModelService.restore(selection: nil, profiles: nil) { "mock-router" }
+        let r = try request(service, image: Data([1]))
+        #expect(r.url?.absoluteString == "https://openrouter.ai/api/v1/chat/completions")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer mock-router")
+        let j = try body(r)
+        #expect(j["model"] as? String == "router-default")
+        #expect(j["reasoning"] != nil)
+        #expect(j["usage"] != nil)
+        #expect(!ModelService.openRouter("").connected)
+    }
+
+    @Test func switchAndReloadNeverReuseKeys() throws {
+        let a = try APIProfile(address: " https://a.example/gateway/v1/ ", model: " m/a ", key: "mock-a", images: false)
+        let b = try APIProfile(address: "https://b.example", model: "b", key: "mock-b", images: true)
+        let saved = try JSONDecoder().decode([APIProfile].self, from: JSONEncoder().encode([a, b]))
+        let service = ModelService.restore(selection: a.id.uuidString, profiles: saved) { Issue.record("read router key"); return nil }
+        let r = try request(service)
+        #expect(service.routerKey == nil)
+        #expect(r.url?.absoluteString == "https://a.example/gateway/v1/chat/completions")
+        #expect(r.httpMethod == "POST")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer mock-a")
+        let j = try body(r)
+        #expect(j["model"] as? String == "m/a")
+        #expect(j["stream"] as? Bool == true)
+        #expect(j["usage"] == nil)
+        #expect(j["reasoning"] == nil)
+        #expect(throws: ModelService.RequestError.self) { try request(service, image: Data([42])) }
+        let other = ModelService.restore(selection: b.id.uuidString, profiles: saved) { "mock-router" }
+        let s = try request(other, image: Data([42]))
+        #expect(s.url?.absoluteString == "https://b.example/chat/completions")
+        #expect(s.value(forHTTPHeaderField: "Authorization") == "Bearer mock-b")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer mock-a")
+        #expect(String(decoding: s.httpBody ?? Data(), as: UTF8.self).contains("image_url"))
+    }
+
+    @Test func missingCustomCredentialFailsClosed() {
+        let service = ModelService.restore(selection: "lost", profiles: nil) { Issue.record("unexpected fallback"); return "mock-router" }
+        #expect(!service.connected)
+        #expect(throws: ModelService.RequestError.self) { try request(service) }
+    }
+
+    @Test func noAuthorizationForKeylessLoopback() throws {
+        for host in ["127.0.0.1", "localhost", "[::1]"] {
+            let p = try APIProfile(address: "http://\(host):8080/v1", model: "local", key: "", images: false)
+            let r = try request(.custom(p))
+            #expect(r.value(forHTTPHeaderField: "Authorization") == nil)
+        }
+    }
+
+    @Test func invalidDestinationsAndCredentials() {
+        for url in ["", "api.example", "http://api.example", "http://localhost.example", "http://127.0.0.1@remote.example",
+                    "https://a.example:65536", "https://a.example:0", "https://u:p@a.example", "file:///tmp",
+                    "https://a.example/v1?key=x", "https://a.example/#fragment", "https://a.example/v1/../b",
+                    "https://a.example/%2f", "https://a.example/v1/chat/completions/"] {
+            #expect(throws: APIProfile.Invalid.self) {
+                try APIProfile(address: url, model: "model", key: "mock", images: false)
+            }
+        }
+        for (m, k) in [(" ", "mock"), ("a", ""), ("a", "sk-or-fake"), ("a", "mock\r\nInjected: true")] {
+            #expect(throws: APIProfile.Invalid.self) {
+                try APIProfile(address: "https://a.example", model: m, key: k, images: false)
+            }
+        }
+    }
+
+    @Test func customStepsRequireKnownCandidatesAndRisk() {
+        let q = DecisionRequest(heard: "Scroll", state: ScreenState(), actions: [.scroll(6)])
+        #expect(q.chatDecision(#"{"answers":{"next":{"choice":"c1","confidence":0.9},"risky":{"noul":0.8}}}"#)?.choice == .act(.scroll(6)))
+        #expect(q.chatDecision(#"{"answers":{"next":{"choice":"c1","confidence":0.9}}}"#) == nil)
+        #expect(q.chatDecision(#"{"answers":{"next":{"choice":"c99","confidence":0.9},"risky":{"noul":0.1}}}"#) == nil)
+    }
+}

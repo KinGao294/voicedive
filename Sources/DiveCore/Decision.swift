@@ -84,6 +84,17 @@ public struct DecisionRequest: Sendable {
         self.actions = map
     }
 
+    public var chatPrompt: String { String(decoding: payload, as: UTF8.self) }
+    public func chatDecision(_ response: String) -> Decision? {
+        let data = Data(response.utf8)
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let answers = root["answers"] as? [String: Any],
+              let risk = (answers["risky"] as? [String: Any])?["noul"] as? Double,
+              (0...1).contains(risk), let d = Decision(data: data, actions: actions),
+              (0...1).contains(d.confidence), (0...1).contains(d.single) else { return nil }
+        return d
+    }
+
     /// The same question addressed to a given model.
     public func body(model: String) -> Data { Data("{\"model\":\"\(model)\",".utf8) + payload.dropFirst() }
 }
