@@ -20,7 +20,7 @@ static class Entry
 
 sealed class Program : Application
 {
-    readonly bool quiet; readonly EventWaitHandle bell; readonly string home, logs; Settings settings = null!; PC pc = null!; Brain brain = null!; Agent agent = null!; Link link = null!; Panel panel = null!; Glow glow = null!; Forms.NotifyIcon tray = null!; Keyboard keyboard = null!; Welcome? welcome; bool on, pending;
+    readonly bool quiet; readonly EventWaitHandle bell; readonly string home, logs; Settings settings = null!; PC pc = null!; Brain brain = null!; Agent agent = null!; Link link = null!; Panel panel = null!; Glow glow = null!; Forms.NotifyIcon tray = null!; Keyboard keyboard = null!; Welcome? welcome; Models? models; Profiles profiles = null!; bool on, pending;
     bool Finished { get => settings.Bool("setupDone"); set => settings.Set("setupDone", value); }
 
     public Program(bool quiet, EventWaitHandle bell)
@@ -46,6 +46,7 @@ sealed class Program : Application
         pc = new(microphone); key ??= pc.Keys.Read(); brain = at == null ? new(key) : new(key, at); SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher));
         agent = new(pc, brain, settings, Memory.In(home), Path.Combine(home, "usage.json"), () => Recogniser.In(Path.Combine(AppContext.BaseDirectory, "model")));
         link = new(brain, pc.Keys, u => { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u) { UseShellExecute = true }); });
+        profiles = new(home, link);
         pc.Reindexed = () => Dispatcher.BeginInvoke(agent.Reindexed); pc.Index();
 
         panel = new(agent, settings, Toggle, OpenSetup); glow = new(pc.Sight.Front, () => panel.IsVisible ? panel.Handle : -1, yes => pc.Sight.Lit = yes); pc.Sight.Own = () => panel.Own;
@@ -68,14 +69,25 @@ sealed class Program : Application
     }
     void Badge() { var old = tray.Icon; using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"); tray.Icon = Look.Tray(on, Math.Max(16, Forms.SystemInformation.SmallIconSize.Width), k?.GetValue("SystemUsesLightTheme") is 0); old?.Dispose(); }
     /// <summary>Opening the app again brings back whatever window belongs on the screen.</summary>
-    void Reopen() { if (welcome != null) welcome.Activate(); else if (Finished) panel.Appear(); else OpenSetup(); }
+    void Reopen() { if (models != null) models.Activate(); else if (welcome != null) welcome.Activate(); else if (Finished) panel.Appear(); else OpenSetup(); }
 
-    void Toggle() { if (!Finished) { OpenSetup(); return; } if (agent.Mode == Agent.Phase.Off) panel.Appear(); agent.Toggle(); }
+    void Toggle() { if (models != null) { models.Activate(); return; } if (!Finished) { OpenSetup(); return; } if (agent.Mode == Agent.Phase.Off) panel.Appear(); agent.Toggle(); }
+    void OpenModels()
+    {
+        if (models != null) { models.Activate(); return; }
+        if (!link.CanSwitch) { welcome?.Activate(); return; }
+        if (agent.Mode != Agent.Phase.Off) agent.End();
+        var w = models = new(profiles, () => { models?.Close(); OpenSetup(); });
+        if (welcome != null) w.Owner = welcome;
+        w.Closed += (_, _) => { models = null; welcome?.Again(); };
+        w.ShowDialog();
+    }
     void OpenSetup()
     {
+        if (models != null) { models.Activate(); return; }
         if (agent.Mode != Agent.Phase.Off) agent.End();
         if (welcome != null) { welcome.Activate(); return; }
-        var w = welcome = new(link, agent, Finished ? 1 : 0, Use, () => { Finished = true; welcome?.Close(); Toggle(); }); w.Closed += (_, _) => { welcome = null; link.Cancel(); link.Changed = null; if (Finished) panel.Appear(); }; w.Show(); w.Activate();
+        var w = welcome = new(link, agent, Finished ? 1 : 0, Use, OpenModels, () => { Finished = true; welcome?.Close(); Toggle(); }); w.Closed += (_, _) => { welcome = null; link.Cancel(); link.Changed = null; if (Finished) panel.Appear(); }; w.Show(); w.Activate();
     }
     /// <summary>Changes everything at once: what is shown, said and listened for.</summary>
     void Use(Tongue t) { if (t == Lang.Current) return; if (on) agent.End(); Lang.Current = t; settings.Set("lang", t == Tongue.Zh ? "zh" : "en"); panel.Refresh(); welcome?.Again(); }
@@ -93,7 +105,7 @@ sealed class Program : Application
         var stats = Item(L("用量统计", "Statistics")); void Sum(string t, string s) => stats.DropDownItems.Add(Item($"{t}    {s}"));
         if (agent.Used.Sessions > 0) Sum(on ? L("这次", "This Session") : L("上次", "Last Session"), agent.Used.Text); Sum(L("今天", "Today"), agent.Ledger.Total(1).Summary); Sum(L("最近 7 天", "Last 7 Days"), agent.Ledger.Total(7).Summary); Sum(L("全部", "All Time"), agent.Ledger.Total().Summary);
         Add(talk, line(), Item(L("显示小窗", "Show Window"), () => { if (panel.IsVisible) panel.Vanish(); else panel.Appear(); }, panel.IsVisible), Item(L("语音回复", "Spoken Replies"), () => agent.Speak(agent.Silent), !agent.Silent), ack, Item(L("发送、删除、付款前先问我", "Ask Before Sending, Deleting or Paying"), () => agent.AskFirst = !agent.AskFirst, agent.AskFirst), line(),
-            Item(L("记忆文档…", "Memory Document…"), agent.OpenMemory), Item(L("模型连接…", "Model Connection…"), OpenSetup), language, line(), stats, Item(L("退出 VoiceDive", "Quit VoiceDive"), Shutdown));
+            Item(L("记忆文档…", "Memory Document…"), agent.OpenMemory), Item(L("模型配置…", "Models…"), OpenModels), Item(L("模型连接…", "Model Connection…"), OpenSetup), language, line(), stats, Item(L("退出 VoiceDive", "Quit VoiceDive"), Shutdown));
     }
 
     // MARK: the user's own mouse

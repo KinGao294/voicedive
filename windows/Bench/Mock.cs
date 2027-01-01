@@ -15,6 +15,8 @@ public sealed class Mock : IDisposable
     public readonly ConcurrentQueue<(string Path, string Body)> Asked = new();
     /// <summary>What the slow brain says to a sentence, before the usual rules are tried.</summary>
     public Func<string, string, string?> Script = (_, _) => null;
+    /// <summary>Optional handler for a service with a different protocol.</summary>
+    public Func<HttpListenerContext, string, Task>? Custom;
     public Mock()
     {
         for (int port = 18080; ; port++) try { door.Prefixes.Clear(); door.Prefixes.Add(At = $"http://localhost:{port}/"); door.Start(); break; } catch (HttpListenerException) when (port < 18180) { door = new(); }
@@ -27,6 +29,7 @@ public sealed class Mock : IDisposable
         try
         {
             var path = c.Request.Url!.AbsolutePath.Trim('/'); string body; using (var r = new StreamReader(c.Request.InputStream, Encoding.UTF8)) body = await r.ReadToEndAsync(); if (path != "key") Asked.Enqueue((path, body));
+            if (Custom != null) { await Custom(c, body); return; }
             if (path == "chat/completions") { await Stream(c, body); return; }
             var (code, o) = path switch { "key" => (c.Request.Headers["Authorization"] is "Bearer none" or null ? 401 : 200, "{\"data\":{}}"), "decisions" => (200, Decide(body)), "auth/keys" => (200, "{\"key\":\"sk-made-up\"}"), _ => (404, "{}") };
             c.Response.StatusCode = code; c.Response.ContentType = "application/json"; await c.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(o)); c.Response.Close();

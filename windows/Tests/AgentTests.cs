@@ -32,6 +32,16 @@ public sealed class AgentTests : IDisposable
 
     [Fact] public void TheFastBrainPicksWhatIsOnTheScreen() => Run(Tongue.Zh, async () => { await Say("点一下李娜"); Assert.Equal("李娜", Assert.IsType<Click>(Assert.Single(acts)).Item.Name); Assert.Equal([Notebook.UsualAck, "办好了"], said); });
     [Fact] public void TheSlowBrainWritesAndReportsOnce() => Run(Tongue.Zh, async () => { await Say("在这里写上明天要买牛奶"); Assert.Equal(new Act.Type("明天要买牛奶"), Assert.Single(acts)); Assert.Equal([Notebook.UsualAck, "写好了"], said); });
+    [Fact] public void LocalModelHandlesBothDecisionsAndRepliesWithoutARouterKey() => Run(Tongue.En, async () =>
+    {
+        agent.Brain.Choose(ApiProfile.Create(mock.At, "local", "", false));
+        int calls = 0;
+        mock.Script = (_, _) => ++calls == 1 ? "answer 1 0 1" : "<think>OPEN Notepad\n</think>SAY A local answer\n";
+        await Say("Who are you?");
+        Assert.Empty(acts); Assert.Equal(["A local answer"], said);
+        Assert.Equal(2, calls); Assert.All(mock.Asked, x => Assert.Equal("chat/completions", x.Path));
+    }, key: false);
+
     [Fact] public void QuestionsGetOnlyTheirAnswer() => Run(Tongue.En, async () => { await Say("Who are you?"); Assert.Empty(acts); Assert.Equal(["I am only a stand-in"], said); });
 
     [Fact] public void WorksInRoundsUntilItIsDone() => Run(Tongue.Zh, async () =>

@@ -22,6 +22,15 @@ public sealed class Link(Brain brain, IKeys keys, Action<string> open)
     CancellationTokenSource? waiting;
     void Set(Steps s, string problem = "") { Step = s; Problem = problem; Changed?.Invoke(); }
 
+    public bool Blocked { get; private set; }
+    public bool CanSwitch => Step is not (Steps.Waiting or Steps.Checking);
+    public void Choose(ApiProfile? profile)
+    {
+        if (!CanSwitch) return;
+        brain.Choose(profile); Set(brain.Connected ? Steps.Done : Steps.Idle);
+    }
+    public void Unavailable() { Blocked = true; brain.Key = null; Set(Steps.Failed, L("无法读取模型配置", "Could not open model settings")); }
+
     public static string Random() => UrlSafe(RandomNumberGenerator.GetBytes(32));
     public static string Challenge(string verifier) => UrlSafe(SHA256.HashData(Encoding.UTF8.GetBytes(verifier)));
     static string UrlSafe(byte[] b) => Convert.ToBase64String(b).Replace('+', '-').Replace('/', '_').TrimEnd('=');

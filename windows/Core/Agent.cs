@@ -100,7 +100,7 @@ public sealed class Agent
         used = new() { Sessions = 1 }; Ledger.Add(used); counted = saved = Clock.Now;
         Mode = Phase.Starting; Reply = L("正在准备…", "Getting ready…"); Heard = ""; Deaf = false;
         var nth = Settings.Int("sessions"); if (nth < 5) Settings.Set("sessions", nth + 1); Hints = nth < 5;
-        Memory.Changed = Expect; Memory.Reload(); Expect(); Keyless = Brain.Key == null;
+        Memory.Changed = Expect; Memory.Reload(); Expect(); Keyless = !Brain.Connected;
         var s = session = new(); _ = Network(s.Token); _ = Books(s.Token); opening = Open(opening, s.Token);
     }
     async Task Network(CancellationToken ct) { await Brain.Warm(ct); await Brain.KeepWarm(ct); }   // listening does not wait for the network
@@ -171,7 +171,7 @@ public sealed class Agent
         if (h.Text != tidied.Raw) tidied = (h.Text, Tidy(h.Text));
         var words = tidied.Text;
         if (Reflex.Normalize(words).Length == 0) return;
-        var theirs = Mouth.Without(words, Ear.Since, h.VoiceAt, Ear.Loudly);
+        var theirs = Mouth.Without(words, Ear.Since, h.VoiceAt, Ear.Loudly, partial: !h.Settled);
         if (theirs.Length < words.Length)
         {
             if (theirs.Length == 0) { if (now - h.ChangedAt > 0.8 && !Mouth.Speaking) { Ear.Consume(); Log.Note("own voice skipped"); } return; }
@@ -191,7 +191,7 @@ public sealed class Agent
         var phrase = carry.Length == 0 && (Reflex.Match(text, eyes.State.Windows, Called) != null || Reflex.IsFiller(text));
         var known = aheadDone is { } a && a.Text == text ? a.Decision : null; var relayed = carry.Length == 0 && PassOn(text) != null;   // needs no model
         // The slow brain gets a head start while we make sure the person is done; it is dropped if they go on.
-        if (!phrase && !relayed && h.Settled && silence >= 0.45 && aheadTalk?.Text != text && Brain.Key != null && Endpointer.LooksFinished(text))
+        if (!phrase && !relayed && h.Settled && silence >= 0.45 && aheadTalk?.Text != text && Brain.SideBySide && Endpointer.LooksFinished(text))
         {
             aheadTalk?.Talk.Cancel(); aheadTalk = null;
             if (!(known is { Act: not null } && known.Confidence >= Threshold)) aheadTalk = (text, StartTalk(text, []));
@@ -249,7 +249,7 @@ public sealed class Agent
     /// <summary>Asks the fast brain before the sentence is confirmed over, to hide the network delay behind the pause.</summary>
     void Speculate(string text)
     {
-        if (Brain.Key == null || ahead?.Text == text) return;
+        if (!Brain.Connected || ahead?.Text == text) return;
         ahead?.Cts.Cancel(); var cts = new CancellationTokenSource(); var q = Ask(text); var w = Task.Run(() => Brain.Decide(q, cts.Token)); ahead = (text, w, cts); _ = Note();
         async Task Note() { if (await w is { } d && ahead?.Text == text) aheadDone = (text, d); }
     }
@@ -282,7 +282,7 @@ public sealed class Agent
             // With nothing to apply it to, the model works out what it refers to.
             if (!(r.Command == Command.Confirm && answer == null || r.Command == Command.Resume && lastGoal == null || r.Command == Command.Again && lastAction == null)) { Obey(r.Command); return; }
         }
-        if (Brain.Key == null) { Finish(L("还没连接模型，只听得懂固定口令", "No model connected, so only fixed phrases work")); return; }
+        if (!Brain.Connected) { Finish(L("还没连接模型，只听得懂固定口令", "No model connected, so only fixed phrases work")); return; }
         var early = ahead is { } e && e.Text == text ? e.Work : null; if (early == null) ahead?.Cts.Cancel();
         var known = aheadDone is { } k && k.Text == text ? k.Decision : null; var begun = aheadTalk is { } t && t.Text == text ? t.Talk : null; if (begun == null) aheadTalk?.Talk.Cancel();
         ahead = null; aheadDone = null; aheadTalk = null; acted = closed = acked = false;
@@ -291,7 +291,7 @@ public sealed class Agent
         if (!Reflex.IsQuestion(text)) Acknowledge();   // a question gets its answer and nothing before it
         // Unless the answer is already known, the slow brain starts now as well, so a sentence the fast brain cannot settle loses no time.
         Brain.Talk? spare = null;
-        if (known is { Act: not null } && known.Confidence >= Threshold) begun?.Cancel(); else spare = begun ?? StartTalk(text, []);
+        if (known is { Act: not null } && known.Confidence >= Threshold) begun?.Cancel(); else if (Brain.SideBySide) spare = begun ?? StartTalk(text, []);
         Launch(ct => Run(text, early, spare, ct));
     }
     public void OpenMemory() { if (Memory.File is not { } f) return; if (!File.Exists(f)) Memory.Edit(_ => true); on.Show(f); }
@@ -712,7 +712,7 @@ public sealed class Agent
     {
         Mode = Phase.Thinking; var dry = hands.Dry;
         // Few readable names, or a question about how something looks: the slow brain needs the picture too.
-        var picture = !dry && (eyes.State.Items.Count < 12 || goal.Low().HasAny(looks));
+        var picture = Brain.AllowsImages && !dry && (eyes.State.Items.Count < 12 || goal.Low().HasAny(looks));
         int n = 0, moves = 0; var over = false; List<ScriptLine> last = [];
         // Talk waits for the line behind it: before an action it is only shown, otherwise it is the answer and is spoken. "记住了" must also be true first.
         string? held = null; var told = false;   // the outcome is spoken once, even if the next round reports it again
@@ -846,7 +846,7 @@ public sealed class Agent
     /// <summary>Finds an unlabelled target from the picture of the front window. Null when it is not there.</summary>
     async Task<bool?> Look(string goal, CancellationToken ct)
     {
-        if (hands.Dry) return null;
+        if (hands.Dry || !Brain.AllowsImages) return null;
         Mode = Phase.Thinking; Reply = L("我看看…", "Let me look…");
         if (await eyes.Picture() is not { } p) return null;
         var o = ""; var t = Brain.Stream(L("""在图里找到用户要点的目标。只输出 JSON：{"found":true,"name":"目标名称","x":0到1000,"y":0到1000}，坐标是目标中心占整张图宽高的千分比；找不到就输出 {"found":false}。""", """Find the target the user wants to click in the picture. Output only JSON: {"found":true,"name":"name of the target","x":0 to 1000,"y":0 to 1000}, the centre of the target in thousandths of the width and height of the whole picture. If it is not there, output {"found":false}. """) + Rules, L($"用户说：{goal}", $"The user said: {goal}"), p.Jpeg, 80);
