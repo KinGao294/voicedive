@@ -15,8 +15,8 @@ app() { dotnet publish windows/App/App.csproj -c Release -v q -p:Testing=$2 -o "
 # Windows reads the English sentences itself; the Chinese ones are in Tests/voices, made with an open voice model.
 voices() {
     ps "Add-Type -AssemblyName System.Speech; \$s = New-Object Speech.Synthesis.SpeechSynthesizer; \$f = New-Object Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono; New-Item -ItemType Directory -Force voices\\en | Out-Null
-        foreach (\$l in @(@('open-notepad', 'Open Notepad.'), @('write', 'Type buy some milk tomorrow.'), @('scroll-down', 'Scroll down.'), @('click', 'Click Format.'), @('question', 'What is this text about?'))) { \$s.SetOutputToWaveFile(\"\$pwd\\voices\\en\\\$(\$l[0]).wav\", \$f); \$s.Speak(\$l[1]); \$s.SetOutputToNull() }"
-    cp -r windows/Tests/voices/zh voices/zh
+        foreach (\$l in @(@('open-notepad', 'Open Notepad.'), @('write', 'Type buy some milk tomorrow.'), @('scroll-down', 'Scroll down.'), @('click', 'Click Format.'), @('web', 'Click weather report.'), @('question', 'What is this text about?'))) { \$s.SetOutputToWaveFile(\"\$pwd\\voices\\en\\\$(\$l[0]).wav\", \$f); \$s.Speak(\$l[1]); \$s.SetOutputToNull() }"
+    cp -r windows/Tests/voices/* voices/
 }
 
 case "$1" in
@@ -24,15 +24,13 @@ rules) dotnet test windows/Tests/Tests.csproj --logger "console;verbosity=minima
 desktop)
     ps "(Get-CimInstance Win32_OperatingSystem).Caption; Add-Type -AssemblyName System.Windows.Forms; [string][Windows.Forms.Screen]::PrimaryScreen.Bounds;"
     model; app "测试 app" true; voices; bench/Bench.exe hear model voices/en/*.wav voices/zh/*.wav; bad=0
+    echo "== first steps"; bench/Bench.exe setup "测试 app/VoiceDive.exe" out/setup || bad=1; cmdkey //delete:"VoiceDive OpenRouter" || true
     for l in en zh; do echo "== $l"; bench/Bench.exe drive "测试 app/VoiceDive.exe" voices/$l out/$l $l || bad=1; done
     echo "== en, on a sharp screen"; bench/Bench.exe display 1920 1080 150; bench/Bench.exe drive "测试 app/VoiceDive.exe" voices/en out/sharp en || bad=1; exit $bad ;;
 sound)   # a cable from the speaker to the microphone: the app hears the recordings, and also its own voice, through the real sound system
     git clone -q --depth 1 https://github.com/LABSN/sound-ci-helpers && powershell -NoProfile -ExecutionPolicy Bypass -File sound-ci-helpers/windows/setup_sound.ps1
     ps "Get-CimInstance Win32_SoundDevice | Format-Table Name, Status"
-    # A PC in China has these; this machine has to fetch them, which takes long, so it begins right away.
-    timeout 600 powershell -NoProfile -Command "foreach (\$n in 'TextToSpeech', 'OCR') { Add-WindowsCapability -Online -Name \"Language.\$n~~~zh-CN~0.0.1.0\" | Out-Null; \"\$n is here\" }" & fetch=$!
     model; app app true; voices; bad=0; bench/Bench.exe drive app/VoiceDive.exe voices/en out/en en aloud || bad=1
-    wait $fetch || echo "no Chinese voice today"
     bench/Bench.exe drive app/VoiceDive.exe voices/zh out/zh zh aloud || bad=1; exit $bad ;;
 package)
     model; app app false; version=$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' windows/Directory.Build.props)

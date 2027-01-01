@@ -151,6 +151,17 @@ public class EchoTests
     {
         Assert.True(Echo.Garbled("On here", [new("I’m here")]) && Echo.Garbled("我债", [new("我在")])); Assert.False(Echo.Garbled("打开记事本", [new("我在")]) || Echo.Garbled("停", [new("我在")]) || Echo.Garbled("Open Notepad", [new("I’m here")]) || Echo.Garbled("stop", [new("Done")]) || Echo.Garbled("yes", [new("Done")]));
     }
+    sealed class Voice : IVoice { public bool Speaking { get; set; } public double QuietSince { get; set; } public void Speak(string text, bool chinese) => Speaking = true; public void Stop() => Speaking = false; }
+    /// <summary>What a microphone made of the replies, again as it really happened, and the same with a person speaking right after them.</summary>
+    [Fact] public void RepliesAreNeverTakenForThePerson() => Lang.With(Tongue.Zh, () =>
+    {
+        static string Hear(string heard, bool after, params string[] said)
+        {
+            var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; foreach (var s in said) m.Say(s); v.Speaking = false; v.QuietSince = Clock.Now; return m.Without(heard, from, v.QuietSince + (after ? 1.5 : 0.1), (_, _) => true);
+        }
+        foreach (var (heard, said) in new[] { ("我", "我在"), ("也好吧", "写好了"), ("奴才真值", "奴才遵旨"), ("那一撇地打开了", "Notepad打开了"), ("我饰演练的假模型", "我是演练用的假模型") }) Assert.Equal("", Hear(heard, false, said));
+        Assert.Equal("", Hear("奴才真值，那一撇地打开了", false, "奴才遵旨", "Notepad打开了")); Assert.Equal("往下滑", Hear("奴才真值，往下滑", true, "奴才遵旨")); Assert.Equal("停", Hear("奴才遵旨停", false, "奴才遵旨")); Assert.Equal("打开微信", Hear("打开微信", true, "奴才遵旨"));
+    });
     [Fact] public void ASentenceStillBeingSaid()
     {
         string Going(string heard, string said) => Echo.Strip(heard, [new(said, Going: true)]);

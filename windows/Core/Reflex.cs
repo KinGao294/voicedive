@@ -193,6 +193,8 @@ public static class Echo
         return l;
     }
     public static int Count(string s) => Tokens(s).Count;
+    /// <summary>Roughly how many syllables it takes to say this.</summary>
+    public static int Syllables(string s) => Tokens(s).Sum(t => s[t.Start] > 0x2E80 ? 1 : Math.Max(1, Regex.Count(t.Key, "[aeiouy]+")));
     static int Distance(string a, string b)
     {
         var d = new int[b.Length + 1]; for (int j = 0; j <= b.Length; j++) d[j] = j;

@@ -20,6 +20,7 @@
     <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <ProjectReference Include="../Core/Core.csproj" />
     <Resource Include="VoiceDive.ico" />
+    <Content Include="Third-party notices.txt;../../LICENSE*" CopyToOutputDirectory="PreserveNewest" />
     <!-- Names that both Windows toolkits use mean the newer one. -->
     <Using Include="System.IO" />
     <Using Remove="System.Windows.Forms" />

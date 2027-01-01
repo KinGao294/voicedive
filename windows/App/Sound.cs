@@ -127,6 +127,9 @@ sealed unsafe partial class Loudspeaker : IVoice
     byte[]? Sound(string text, bool chinese)
     {
         lock (kept) if (kept.TryGetValue((text, chinese), out var old)) return old;
+#if TESTING
+        if (Environment.GetEnvironmentVariable("VOICEDIVE_VOICE") is { Length: > 0 } ready && Path.Combine(ready, text + ".wav") is var file && File.Exists(file)) return File.ReadAllBytes(file);   // the test machine has no Chinese voice
+#endif
         if (Voice(chinese) is not { } v) return null;
         byte[] b; lock (v) { using var s = v.SynthesizeTextToStreamAsync(text).AsTask().GetAwaiter().GetResult(); using var m = new MemoryStream(); s.AsStreamForRead().CopyTo(m); b = m.ToArray(); }
         if (text.Length <= 24) lock (kept) { if (kept.Count > 40) kept.Clear(); kept[(text, chinese)] = b; }
