@@ -15,11 +15,11 @@ sealed class Welcome : Window
 {
     /// <summary>Said wherever the key is asked for. Keep in step with the privacy section of the README.</summary>
     static string Notice => L("你说的话、屏幕上的文字和记忆文档，有时还有截图，会发给 OpenRouter 上的模型。录音不上传。", "What you say, the text on your screen and your memory document, and sometimes a screenshot, go to models on OpenRouter. Recordings are never uploaded.");
-    readonly Link link; readonly Agent agent; readonly Action done; readonly Action<Tongue> speak; readonly Grid stage = new(); readonly StackPanel marks = Look.Row(0); int page; bool pasting; readonly SolidColorBrush white = Brushes.White; static SolidColorBrush Pale(double a) => Look.Brush(0xFFFFFF, a);
+    readonly Link link; readonly Agent agent; readonly Action done, models; readonly Action<Tongue> speak; readonly Grid stage = new(); readonly StackPanel marks = Look.Row(0); int page; bool pasting; readonly SolidColorBrush white = Brushes.White; static SolidColorBrush Pale(double a) => Look.Brush(0xFFFFFF, a);
 
-    public Welcome(Link link, Agent agent, int page, Action<Tongue> speak, Action done)
+    public Welcome(Link link, Agent agent, int page, Action<Tongue> speak, Action models, Action done)
     {
-        this.link = link; this.agent = agent; this.page = page; this.speak = speak; this.done = done;
+        this.link = link; this.agent = agent; this.page = page; this.speak = speak; this.done = done; this.models = models;
         Title = "VoiceDive"; Width = 640; Height = 560; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; FontFamily = Look.Words; Foreground = white; Background = Look.Brush(0x06264C); UseLayoutRounding = true; Icon = System.Windows.Media.Imaging.BitmapFrame.Create(new Uri("pack://application:,,,/VoiceDive;component/VoiceDive.ico"));
         var all = new Grid(); all.Children.Add(new Ocean()); all.Children.Add(stage); marks.HorizontalAlignment = HorizontalAlignment.Center; marks.VerticalAlignment = VerticalAlignment.Bottom; marks.Margin = new(0, 0, 0, 18); all.Children.Add(marks); Content = all;
         var close = Look.Dot("\uE8BB", L("关闭", "Close"), Pale(0.8), Close); close.Width = 34; close.Height = 30; close.HorizontalAlignment = HorizontalAlignment.Right; close.VerticalAlignment = VerticalAlignment.Top; close.Margin = new(0, 8, 8, 0); all.Children.Add(close);
@@ -54,7 +54,15 @@ sealed class Welcome : Window
     Grid Model()
     {
         var busy = link.Step is Link.Steps.Waiting or Link.Steps.Checking; var middle = new StackPanel { Height = 132 }; void Add(FrameworkElement e, double above = 0) { e.HorizontalAlignment = HorizontalAlignment.Center; e.Margin = new(0, above, 0, 0); middle.Children.Add(e); }
-        switch (link.Step)
+        var profile = agent.Brain.Custom;
+        if (link.Blocked) Add(Look.Text(link.Problem, 15, white));
+        else if (profile != null)
+        {
+            var name = Look.Text(profile.Model, 18, white, FontWeights.SemiBold); name.MaxWidth = 470; name.TextTrimming = TextTrimming.CharacterEllipsis;
+            var host = Look.Text(profile.Root.Authority, 14, Pale(0.8)); host.MaxWidth = 470; host.TextTrimming = TextTrimming.CharacterEllipsis;
+            Add(name); Add(host, 5);
+        }
+        else switch (link.Step)
         {
             case Link.Steps.Done: var tick = Look.Sign("\uE73E", 17); tick.Foreground = white; Add(Look.Row(9, tick, Look.Text(L("已连接 OpenRouter", "OpenRouter connected"), 18, white, FontWeights.SemiBold)), 8); Add(Look.Plain(L("换一个账号", "Use another account"), 13, 0.72, () => _ = link.Start()), 12); break;
             case Link.Steps.Checking: Add(Look.Text(L("正在核对…", "Checking…"), 15, white, FontWeights.Medium), 10); break;
@@ -69,8 +77,14 @@ sealed class Welcome : Window
                 box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Return) { e.Handled = true; Keep(); } };
                 Add(Look.Row(8, new Border { CornerRadius = new(18), Background = Look.Brush(0, 0.24), Child = hold }, Look.Pill(L("保存", "Save"), true, Keep)), 12); Dispatcher.BeginInvoke(() => box.Focus(), System.Windows.Threading.DispatcherPriority.Input); break;
         }
-        FrameworkElement next = link.Step == Link.Steps.Done ? Main(L("继续", "Continue"), () => Go(2)) : Look.Plain(L("以后再说", "Later"), 13, 0.68, () => Go(2));
-        return Spread((Head(L("接上大脑", "Give it a brain"), L("听和看都在本机完成，想下一步怎么做要请教模型。\n用你自己的 OpenRouter 账号，按用量付费。", "Hearing and seeing happen on this PC. Deciding what to do takes a model.\nUse your own OpenRouter account and pay for what you use.")), 0), (Sea(84, busy ? Wave.Motions.Run : Wave.Motions.Calm), -1), (middle, -1), (Private(Notice + L("密钥只存进这台电脑的凭据管理器。", " Your key stays in this PC’s Credential Manager.")), 0), (new Border { Height = 42, Child = next }, 14));
+        var connected = link.Step == Link.Steps.Done;
+        var next = connected ? Main(L("继续", "Continue"), () => Go(2)) : Look.Plain(L("以后再说", "Later"), 13, 0.68, () => Go(2));
+        var options = Look.Plain(L("模型配置…", "Models…"), 13, 0.95, models); options.IsEnabled = !busy;
+        var sub = profile == null ? L("用自己的 OpenRouter 账号按量付费，或在「模型配置」添加其他服务。", "Use your own OpenRouter account or add another provider in Models.") : L("已选择自定义模型", "Using a custom model");
+        var notice = profile == null ? Notice + L("OpenRouter 密钥存入凭据管理器。", " Your OpenRouter key stays in Credential Manager.") :
+            L("语音转写、屏幕文字和记忆会发给所选服务。录音不上传。", "The selected service receives transcripts, screen text and memory. Audio stays on this PC. ") +
+            (profile.Images ? L("已允许截图。", "Screenshots are enabled.") : L("不发送截图。", "Screenshots are off."));
+        return Spread((Head(L("接上大脑", "Give it a brain"), sub), 0), (Sea(84, busy ? Wave.Motions.Run : Wave.Motions.Calm), -1), (middle, -1), (Private(notice), 0), (Look.Row(14, options, next), 14));
     }
     Grid Ready()
     {
