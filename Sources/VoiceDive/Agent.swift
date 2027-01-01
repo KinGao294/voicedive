@@ -81,7 +81,7 @@ import DiveCore
         mode = .starting; reply = L("正在准备…", "Getting ready…"); heard = ""; deaf = false
         let nth = UserDefaults.standard.integer(forKey: "sessions"); if nth < 5 { UserDefaults.standard.set(nth + 1, forKey: "sessions") }; hints = nth < 5
         memory.changed = { [weak self] in self?.expectWords() }; memory.reload(); expectWords()
-        checkPermissions(); keyless = brain.key == nil
+        checkPermissions(); keyless = !brain.ready
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated {
             guard let self else { return }
             self.checkPermissions(); if CACurrentMediaTime() - self.saved > 30 { self.enter(); self.keep(); self.saved = CACurrentMediaTime() }   // so that a crash costs half a minute at most
@@ -236,7 +236,7 @@ import DiveCore
         let phrase = carry.isEmpty && (Reflex.match(text, windows: eyes.state.windows, resolveApp: called) != nil || Reflex.isFiller(text))
         let known = aheadDone?.text == text ? aheadDone?.decision : nil, relayed = carry.isEmpty && passOn(text) != nil   // needs no model
         // The slow brain gets a head start while we make sure the person is done; it is dropped if they go on.
-        if !phrase, !relayed, h.settled, silence >= 0.45, aheadTalk?.text != text, brain.key != nil, Endpointer.looksFinished(text) {
+        if !phrase, !relayed, h.settled, silence >= 0.45, aheadTalk?.text != text, brain.ready, Endpointer.looksFinished(text) {
             aheadTalk?.talk.cancel(); aheadTalk = nil
             if let k = known, case .act = k.choice, k.confidence >= threshold {} else { aheadTalk = (text, talk(text, [])) }
         }
@@ -284,7 +284,7 @@ import DiveCore
 
     /// Asks the fast brain before the sentence is confirmed over, to hide the network delay behind the pause.
     private func speculate(_ text: String) {
-        guard brain.key != nil, ahead?.text != text else { return }
+        guard brain.ready, ahead?.text != text else { return }
         ahead?.work.cancel()
         let q = ask(text), w = Task { await brain.decide(q) }
         ahead = (text, eyes.state.version, w)
@@ -319,7 +319,7 @@ import DiveCore
             default: return reflex(r.command)
             }
         }
-        guard brain.key != nil else { finish(L("还没连接模型，只听得懂固定口令", "No model connected, so only fixed phrases work")); return }
+        guard brain.ready else { finish(L("还没连接模型，只听得懂固定口令", "No model connected, so only fixed phrases work")); return }
         let early = ahead?.text == text ? ahead : nil, known = aheadDone?.text == text ? aheadDone?.decision : nil
         let begun = aheadTalk?.text == text ? aheadTalk?.talk : nil
         if begun == nil { aheadTalk?.talk.cancel() }

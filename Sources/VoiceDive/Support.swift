@@ -49,19 +49,21 @@ enum Permission: String, CaseIterable, Identifiable {
 
 enum Keychain {
     static let service = "VoiceDive", account = "openrouter"
-    private static var base: [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account] }
+    /// OpenRouter keeps the account it always had; every other address has its own, so no key goes to the wrong server.
+    static func account(for e: Endpoint) -> String { e.isOpenRouter ? account : "api:" + e.url.absoluteString }
+    private static func base(_ a: String) -> [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: a] }
     /// Set for test runs, which get the key on standard input: an unsigned build reading the keychain makes macOS ask for the password every time.
     nonisolated(unsafe) static var given: String?
-    static func read() -> String? {
+    static func read(_ a: String = account) -> String? {
         if let given { return given }
-        var q = base; q[kSecReturnData] = true
+        var q = base(a); q[kSecReturnData] = true
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
-    @discardableResult static func write(_ s: String) -> Bool {
-        SecItemDelete(base as CFDictionary)
-        var q = base; q[kSecValueData] = Data(s.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
+    @discardableResult static func write(_ s: String, _ a: String = account) -> Bool {
+        SecItemDelete(base(a) as CFDictionary)
+        var q = base(a); q[kSecValueData] = Data(s.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 }

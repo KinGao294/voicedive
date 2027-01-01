@@ -6,9 +6,9 @@ final class Brain: @unchecked Sendable {
     /// Tried in order; one that refuses (for example because it is not offered in this region) is skipped for the rest of the run.
     static let fastModels = UserDefaults.standard.stringArray(forKey: "fastModels") ?? ["perplexity/guardian-1-decider", "nvidia/nemotron-3.5-decision-8b", "cloudflare/clef-flash", "subquadratic/subq-snap-1.3"]
     static let slow = UserDefaults.standard.string(forKey: "slowModel") ?? "qwen/qwen3.8-flash"
-    private let base = URL(string: "https://openrouter.ai/api/v1/")!
     private let system: URLSession, direct: URLSession
     private let lock = NSLock()
+    private var _endpoint: Endpoint
     private var _session: URLSession
     private var _used = Usage()
     private var _key: String?
@@ -17,6 +17,9 @@ final class Brain: @unchecked Sendable {
     /// Why the last request failed, in words for the user.
     var problem: String { lock.withLock { _problem } }
     var key: String? { get { lock.withLock { _key } } set { lock.withLock { _key = newValue } } }
+    var endpoint: Endpoint { lock.withLock { _endpoint } }
+    /// Whether requests can be sent: a key, or a service on this Mac that may not need one.
+    var ready: Bool { let e = endpoint, k = key; return e.ready(k) }
     /// Everything used since the app was opened.
     var used: Usage { lock.withLock { _used } }
     /// Called after every answer with what it took.
@@ -25,22 +28,28 @@ final class Brain: @unchecked Sendable {
     private var session: URLSession { lock.withLock { _session } }
 
     init() {
-        let a = URLSessionConfiguration.ephemeral; a.timeoutIntervalForRequest = 20
-        let b = URLSessionConfiguration.ephemeral; b.timeoutIntervalForRequest = 20; b.connectionProxyDictionary = [:]
-        system = URLSession(configuration: a); direct = URLSession(configuration: b); _session = system
-        _key = Keychain.read().flatMap { $0.isEmpty ? nil : $0 }
+        let e = Endpoint.configured(), a = URLSessionConfiguration.ephemeral, b = URLSessionConfiguration.ephemeral
+        a.timeoutIntervalForRequest = 20; b.timeoutIntervalForRequest = 20; b.connectionProxyDictionary = [:]
+        system = URLSession(configuration: a); direct = URLSession(configuration: b); _session = system; _endpoint = e
+        _key = Keychain.read(Keychain.account(for: e)).flatMap { $0.isEmpty ? nil : $0 }
+    }
+    /// Points the brain at another address and picks up the key kept for it.
+    func retarget(_ e: Endpoint) {
+        let k = Keychain.read(Keychain.account(for: e)).flatMap { $0.isEmpty ? nil : $0 }
+        lock.withLock { _endpoint = e; _key = k; refused.removeAll(); _problem = "" }
     }
 
     /// Opens connections and picks the faster of the system proxy and a direct route.
     func warm() async {
-        guard key != nil else { return }
+        guard ready else { return }
+        let probe = endpoint.probe
         let best = await withTaskGroup(of: (URLSession, Double)?.self) { g -> (URLSession, Double)? in
             for s in [system, direct] {
                 g.addTask {
                     var t = 0.0
                     for i in 0..<3 {
                         let c = ContinuousClock.now
-                        guard let (_, r) = try? await s.data(for: self.request("key", nil, timeout: 4)), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+                        guard let (_, r) = try? await s.data(for: self.request(probe, nil, timeout: 4)), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
                         if i > 0 { t += (ContinuousClock.now - c) / .milliseconds(1) }
                     }
                     return (s, t / 2)
@@ -57,17 +66,19 @@ final class Brain: @unchecked Sendable {
     func keepWarm() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled, key != nil else { continue }
-            async let a = try? system.data(for: request("key", nil, timeout: 4))
-            async let b = try? direct.data(for: request("key", nil, timeout: 4))
+            guard !Task.isCancelled, ready else { continue }
+            async let a = try? system.data(for: request(endpoint.probe, nil, timeout: 4))
+            async let b = try? direct.data(for: request(endpoint.probe, nil, timeout: 4))
             _ = await (a, b)
         }
     }
 
     private func request(_ path: String, _ body: Data?, timeout: Double) -> URLRequest {
-        var r = URLRequest(url: base.appending(path: path), timeoutInterval: timeout)
+        let e = endpoint
+        var r = URLRequest(url: e.url.appending(path: path), timeoutInterval: timeout)
         r.httpMethod = body == nil ? "GET" : "POST"; r.httpBody = body
-        r.setValue("Bearer \(key ?? "")", forHTTPHeaderField: "Authorization"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let a = e.authorization(key) { r.setValue(a, forHTTPHeaderField: "Authorization") }
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return r
     }
 
@@ -76,7 +87,7 @@ final class Brain: @unchecked Sendable {
         await withTaskGroup(of: (Int, URLSession)?.self) { g in
             for s in [system, direct] {
                 g.addTask {
-                    var r = self.request("key", nil, timeout: 10); r.setValue("Bearer \(k)", forHTTPHeaderField: "Authorization")
+                    var r = self.request(self.endpoint.probe, nil, timeout: 10); r.setValue("Bearer \(k)", forHTTPHeaderField: "Authorization")
                     return ((try? await s.data(for: r))?.1 as? HTTPURLResponse).map { ($0.statusCode, s) }
                 }
             }
@@ -144,8 +155,9 @@ final class Brain: @unchecked Sendable {
     func stream(system s: String, user: String, picture: Data? = nil, maxTokens: Int = 700) -> Talk {
         var content: Any = user
         if let p = picture { content = [["type": "text", "text": user], ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(p.base64EncodedString())"]]] }
-        let body = try? JSONSerialization.data(withJSONObject: ["model": Self.slow, "stream": true, "max_tokens": maxTokens, "temperature": 0.2, "reasoning": ["enabled": false], "usage": ["include": true],
-                                                                "messages": [["role": "system", "content": s], ["role": "user", "content": content]]] as [String: Any])
+        var payload: [String: Any] = ["model": Self.slow, "stream": true, "max_tokens": maxTokens, "temperature": 0.2, "messages": [["role": "system", "content": s], ["role": "user", "content": content]]]
+        if endpoint.isOpenRouter { payload["reasoning"] = ["enabled": false]; payload["usage"] = ["include": true] } else { payload["stream_options"] = ["include_usage": true] }
+        let body = try? JSONSerialization.data(withJSONObject: payload)
         let (pieces, k) = AsyncThrowingStream<String, Error>.makeStream()
         let t = Task {
             let c = ContinuousClock.now; var first = true

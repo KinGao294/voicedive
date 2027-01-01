@@ -18,11 +18,12 @@
 | 快脑 | `perplexity/guardian-1-decider`，备用 `nvidia/nemotron-3.5-decision-8b`、`cloudflare/clef-flash`、`subquadratic/subq-snap-1.3` |
 | 慢脑 | `qwen/qwen3.8-flash` |
 
-换模型：
+换模型，或改用别的 OpenAI 兼容 API（默认 OpenRouter；可填 https，或本机 http://127.0.0.1 / localhost / [::1]；也可以在设置页里填）：
 
 ```sh
 defaults write dev.voicedive.app fastModels -array "模型一" "模型二"
 defaults write dev.voicedive.app slowModel "模型"
+defaults write dev.voicedive.app apiBaseURL "https://api.deepseek.com/v1"
 ```
 
 代码分两部分，没有第三方依赖：

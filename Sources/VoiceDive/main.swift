@@ -8,7 +8,7 @@ if args.contains(where: { ["--gallery", "--probe-panel", "--probe-link", "--prob
 if args.contains("--rehearse") || args.contains("--probe-do") || Film.folder != nil { Keychain.given = readLine() ?? "" }
 #endif
 if args.contains("--set-key") {
-    print(Keychain.write(readLine() ?? "") ? "saved" : "failed")
+    print(Keychain.write(readLine() ?? "", Keychain.account(for: Endpoint.configured())) ? "saved" : "failed")
 } else if let i = args.firstIndex(of: "--probe-asr"), args.count > i + 1 {
     Task { do { try await Ear.probe(args[i + 1], expecting: Array(args[(i + 2)...])) } catch { print("failed: \(error)") }; exit(0) }
     RunLoop.main.run()

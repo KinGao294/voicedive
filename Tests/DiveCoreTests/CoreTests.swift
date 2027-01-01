@@ -515,6 +515,11 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
         #expect(Usage(answer: ["usage": ["input_tokens": 310, "output_tokens": 12, "cost": 0.00002]]) == Usage(tokens: 322, cost: 0.00002))
         #expect(Usage(answer: ["choices": []]) == Usage())
     }
+    @Test func usageWithoutCostFromOtherAPIs() {
+        #expect(Usage(answer: ["usage": ["prompt_tokens": 12, "completion_tokens": 8]]) == Usage(tokens: 20, cost: 0))
+        #expect(Usage(answer: ["usage": ["prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20]]) == Usage(tokens: 20))
+        #expect(Usage(answer: ["usage": ["input_tokens": 9, "output_tokens": 4, "cost": "n/a"]]) == Usage(tokens: 13, cost: 0))
+    }
     @Test func words() {
         let long = Usage(tokens: 48_210, cost: 1.234, seconds: 3792.9, sessions: 3)
         Lang.$forced.withValue(.zh) {
@@ -546,5 +551,46 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
         try Data("{ not json".utf8).write(to: file); #expect(Ledger(file: file) == Ledger())
         let left = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
         #expect(left.count == 1 && left[0].hasPrefix("usage.damaged-"))   // kept, not lost
+    }
+}
+
+@Suite struct EndpointTests {
+    @Test func defaultIsOpenRouter() {
+        let name = "endpoint-\(UUID().uuidString)", d = UserDefaults(suiteName: name)!; defer { d.removePersistentDomain(forName: name) }
+        #expect(Endpoint.configured(d) == .openRouter)
+        #expect(Endpoint.openRouter.url.absoluteString == "https://openrouter.ai/api/v1/")
+        #expect(Endpoint.openRouter.isOpenRouter && Endpoint.openRouter.probe == "key" && Endpoint.openRouter.probeURL.absoluteString == "https://openrouter.ai/api/v1/key")
+        #expect(Endpoint.openRouter.needsKey && !Endpoint.openRouter.isLocal)
+        d.set("https://api.deepseek.com/v1", forKey: Endpoint.key)
+        #expect(Endpoint.configured(d).url.absoluteString == "https://api.deepseek.com/v1/")
+        d.set("http://api.example.com/v1", forKey: Endpoint.key)
+        #expect(Endpoint.configured(d) == .openRouter)
+    }
+    @Test func customAddressesProbeModels() {
+        let e = Endpoint("https://api.deepseek.com/v1")
+        #expect(e?.url.absoluteString == "https://api.deepseek.com/v1/")
+        #expect(e?.isOpenRouter == false && e?.probe == "models" && e?.probeURL.absoluteString == "https://api.deepseek.com/v1/models")
+        #expect(e?.needsKey == true && e?.isLocal == false)
+        #expect(Endpoint(" https://api.example.com/v1/ ")?.url.absoluteString == "https://api.example.com/v1/")
+        #expect(Endpoint("https://openrouter.ai/api/v1/") == .openRouter)
+    }
+    @Test func localServicesMayUsePlainHTTPAndNoKey() {
+        for s in ["http://127.0.0.1:8080/v1", "http://localhost:11434/v1", "http://[::1]:8080/v1"] {
+            guard let e = Endpoint(s) else { Issue.record("rejected \(s)"); continue }
+            #expect(e.isLocal && !e.needsKey && e.probe == "models")
+            #expect(e.ready(nil) && e.ready("") && e.ready("   "))
+        }
+        #expect(Endpoint("http://127.0.0.1:8080/v1")?.url.absoluteString == "http://127.0.0.1:8080/v1/")
+        #expect(Endpoint("http://[::1]:8080/v1")?.probeURL.absoluteString == "http://[::1]:8080/v1/models")
+    }
+    @Test func badAddressesAreRefused() {
+        for s in ["http://api.example.com/v1", "http://127.0.0.2:8080/v1", "ftp://127.0.0.1/v1", "file:///tmp/v1", "not a url", "https://", "", "   ", "https://api.example.com/v1?x=1", "https://api.example.com/v1#f"] { #expect(Endpoint(s) == nil, "\(s)") }
+    }
+    @Test func keysGoOnlyWhereTheyAreNeeded() {
+        #expect(!Endpoint.openRouter.ready(nil) && !Endpoint.openRouter.ready(""))
+        #expect(Endpoint.openRouter.ready("sk-or-test"))
+        #expect(Endpoint.openRouter.authorization(nil) == nil && Endpoint.openRouter.authorization(" sk-or-test ") == "Bearer sk-or-test")
+        #expect(Endpoint("http://localhost:11434/v1")!.authorization(nil) == nil && Endpoint("http://localhost:11434/v1")!.authorization("") == nil)
+        #expect(!Endpoint("https://api.deepseek.com/v1")!.ready(nil) && Endpoint("https://api.deepseek.com/v1")!.ready("sk"))
     }
 }

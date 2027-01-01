@@ -3,7 +3,11 @@ import SwiftUI
 import DiveCore
 
 /// Said wherever a permission or the key is asked for. Keep in step with the privacy section of the README.
-var notice: String { L("你说的话、屏幕上的文字和记忆文档，有时还有截图，会发给 OpenRouter 上的模型。录音不上传。", "What you say, the text on your screen and your memory document, and sometimes a screenshot, go to models on OpenRouter. Recordings are never uploaded.") }
+var notice: String {
+    Endpoint.configured().isOpenRouter
+        ? L("你说的话、屏幕上的文字和记忆文档，有时还有截图，会发给 OpenRouter 上的模型。录音不上传。", "What you say, the text on your screen and your memory document, and sometimes a screenshot, go to models on OpenRouter. Recordings are never uploaded.")
+        : L("你说的话、屏幕上的文字和记忆文档，有时还有截图，会发给你连接的模型服务。录音不上传。", "What you say, the text on your screen and your memory document, and sometimes a screenshot, go to the model service you connect. Recordings are never uploaded.")
+}
 
 /// What has to be in place before the first session, and how far the user has got.
 @MainActor final class Setup: ObservableObject {
@@ -30,6 +34,9 @@ struct Welcome: View {
     let agents: [(name: String, icon: NSImage)], example: () -> String, done: () -> Void, language: (Lang) -> Void
     @State private var pasting = false
     @State private var key = ""
+    @State private var askingBase = false
+    @State private var base = ""
+    @State private var baseNote = ""
     init(setup: Setup, link: Link, agents: [(name: String, icon: NSImage)], example: @escaping () -> String, language: @escaping (Lang) -> Void = { _ in }, done: @escaping () -> Void) { self.setup = setup; self.link = link; self.agents = agents; self.example = example; self.language = language; self.done = done }
 
     var body: some View {
@@ -55,6 +62,14 @@ struct Welcome: View {
             }
         }
         .frame(width: 640, height: 560).foregroundStyle(.white).environment(\.colorScheme, .dark).tint(.white)
+        .alert(L("自定义 API 地址", "Custom API address"), isPresented: $askingBase) {
+            TextField("https://api.deepseek.com/v1/", text: $base)
+            Button(L("保存", "Save"), action: saveBase)
+            Button(L("恢复 OpenRouter", "Use OpenRouter"), action: useOpenRouter)
+            Button(L("取消", "Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("支持 https，以及本机的 http://127.0.0.1、http://localhost、http://[::1]", "Works with https, and on this Mac with http://127.0.0.1, http://localhost or http://[::1]"))
+        }
     }
     private func go(_ p: Setup.Page) { withAnimation(.smooth(duration: 0.4)) { setup.page = p } }
     private func title(_ s: String, _ sub: String) -> some View {
@@ -103,26 +118,40 @@ struct Welcome: View {
 
     private var model: some View {
         VStack(spacing: 0) {
-            title(L("接上大脑", "Give it a brain"), L("听和看都在本机完成，想下一步怎么做要请教模型。\n用你自己的 OpenRouter 账号，按用量付费。", "Hearing and seeing happen on this Mac. Deciding what to do takes a model.\nUse your own OpenRouter account and pay for what you use."))
+            title(L("接上大脑", "Give it a brain"), link.openRouter ? L("听和看都在本机完成，想下一步怎么做要请教模型。\n用你自己的 OpenRouter 账号，按用量付费。", "Hearing and seeing happen on this Mac. Deciding what to do takes a model.\nUse your own OpenRouter account and pay for what you use.") : L("听和看都在本机完成，想下一步怎么做要请教模型。\n用你自己的 OpenAI 兼容 API。", "Hearing and seeing happen on this Mac. Deciding what to do takes a model.\nUse your own OpenAI-compatible API."))
             Spacer()
             Wave(motion: link.step == .waiting || link.step == .checking ? .run : .calm, white: true).frame(width: 84, height: 84).shadow(color: .black.opacity(0.18), radius: 12, y: 6)
             Spacer()
             VStack(spacing: 14) {
                 switch link.step {
-                case .done: Label(L("已连接 OpenRouter", "OpenRouter connected"), systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).frame(height: 42); Button(L("换一个账号", "Use another account")) { link.start() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
+                case .done:
+                    Label(link.openRouter ? L("已连接 OpenRouter", "OpenRouter connected") : L("已连接自定义 API", "Custom API connected"), systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).frame(height: 42)
+                    if link.openRouter { Button(L("换一个账号", "Use another account")) { link.start() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)) }
+                    else if !link.local { Button(L("更换密钥", "Change key")) { link.changeKey() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)) }
                 case .checking: Text(L("正在核对…", "Checking…")).font(.system(size: 15, weight: .medium)).frame(height: 42)
                 case .waiting: Text(L("请在浏览器里登录并授权，完成后会自动回来", "Sign in and approve in the browser. You’ll come back here by itself")).font(.system(size: 15, weight: .medium)).frame(height: 42); Button(L("取消", "Cancel")) { link.cancel() }.buttonStyle(Pill(quiet: true))
                 default:
                     if case .failed(let why) = link.step { Text(why).font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.25), in: .capsule) }
-                    Button { link.start() } label: { Label(L("在浏览器里连接", "Connect in the Browser"), systemImage: "link") }.buttonStyle(Pill())
-                    if pasting {
+                    if link.openRouter {
+                        Button { link.start() } label: { Label(L("在浏览器里连接", "Connect in the Browser"), systemImage: "link") }.buttonStyle(Pill())
+                        if pasting {
+                            HStack(spacing: 8) {
+                                SecureField(L("粘贴密钥，sk-or-…", "Paste a key, sk-or-…"), text: $key).textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.22), in: .capsule).onSubmit(keep)
+                                Button(L("保存", "Save"), action: keep).buttonStyle(Pill(quiet: true)).disabled(key.isEmpty)
+                            }.frame(width: 380)
+                        } else { Button(L("我已经有密钥", "I already have a key")) { withAnimation(.smooth(duration: 0.25)) { pasting = true } }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)) }
+                    } else if !link.local {
                         HStack(spacing: 8) {
-                            SecureField(L("粘贴密钥，sk-or-…", "Paste a key, sk-or-…"), text: $key).textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.22), in: .capsule).onSubmit(keep)
+                            SecureField(L("粘贴密钥", "Paste the API key"), text: $key).textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.22), in: .capsule).onSubmit(keep)
                             Button(L("保存", "Save"), action: keep).buttonStyle(Pill(quiet: true)).disabled(key.isEmpty)
                         }.frame(width: 380)
-                    } else { Button(L("我已经有密钥", "I already have a key")) { withAnimation(.smooth(duration: 0.25)) { pasting = true } }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)) }
+                    } else { Text(L("本机服务，无需密钥", "Local service, no key needed")).font(.system(size: 15, weight: .medium)).frame(height: 42) }
                 }
             }.frame(height: 128, alignment: .top)
+            VStack(spacing: 6) {
+                if !baseNote.isEmpty { Text(baseNote).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+                Button(link.openRouter ? L("使用自定义 API…", "Use a custom API…") : L("自定义 API 地址…", "Custom API address…")) { editBase() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)).padding(.top, 10)
+            }
             Spacer()
             privacy(notice + L("密钥只存进这台 Mac 的钥匙串。", " Your key stays in this Mac’s keychain."))
             next(ready: link.step == .done) { go(.ready) }
@@ -132,6 +161,13 @@ struct Welcome: View {
         Label { Text(s).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "lock.fill") }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.72)).lineSpacing(2).multilineTextAlignment(.leading).padding(.bottom, 16)
     }
     private func keep() { link.paste(key); key = "" }
+    private func editBase() { base = UserDefaults.standard.string(forKey: Endpoint.key) ?? ""; baseNote = ""; askingBase = true }
+    private func saveBase() {
+        let s = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let e = Endpoint(s) else { baseNote = L("地址无效：需要 https，或本机的 http://127.0.0.1 / localhost / [::1]", "That address will not work: use https, or http://127.0.0.1, localhost or [::1] on this Mac"); return }
+        UserDefaults.standard.set(e.url.absoluteString, forKey: Endpoint.key); baseNote = ""; link.use(e)
+    }
+    private func useOpenRouter() { UserDefaults.standard.removeObject(forKey: Endpoint.key); baseNote = ""; link.use(.openRouter) }
 
     private var ready: some View {
         VStack(spacing: 0) {
