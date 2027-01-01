@@ -29,9 +29,10 @@ desktop)
 sound)   # a cable from the speaker to the microphone: the app hears the recordings, and also its own voice, through the real sound system
     git clone -q --depth 1 https://github.com/LABSN/sound-ci-helpers && powershell -NoProfile -ExecutionPolicy Bypass -File sound-ci-helpers/windows/setup_sound.ps1
     ps "Get-CimInstance Win32_SoundDevice | Format-Table Name, Status"
+    # A PC in China has these; this machine has to fetch them, which takes long, so it begins right away.
+    timeout 600 powershell -NoProfile -Command "foreach (\$n in 'TextToSpeech', 'OCR') { Add-WindowsCapability -Online -Name \"Language.\$n~~~zh-CN~0.0.1.0\" | Out-Null; \"\$n is here\" }" & fetch=$!
     model; app app true; voices; bad=0; bench/Bench.exe drive app/VoiceDive.exe voices/en out/en en aloud || bad=1
-    # A PC in China has these; this machine has to fetch them, which now and then takes too long.
-    timeout 420 powershell -NoProfile -Command "foreach (\$n in 'OCR', 'TextToSpeech') { Add-WindowsCapability -Online -Name \"Language.\$n~~~zh-CN~0.0.1.0\" | Out-Null }" || echo "no Chinese voice today"
+    wait $fetch || echo "no Chinese voice today"
     bench/Bench.exe drive app/VoiceDive.exe voices/zh out/zh zh aloud || bad=1; exit $bad ;;
 package)
     model; app app false; version=$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' windows/Directory.Build.props)
