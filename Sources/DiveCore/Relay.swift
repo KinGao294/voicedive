@@ -11,7 +11,7 @@ public enum Relay {
 
     /// Agents by their usual name, with other spellings and what the Chinese recogniser makes of them. Longer names come first.
     public static let agents: [(name: String, heard: [String])] = [
-        ("Claude Code", ["claudecode", "cloudcode", "clockcode", "cloco", "克劳德code", "克劳德扣的"]), ("Grok Bot", ["grokbot", "古罗伯", "古萝卜", "格罗克bot"]), ("Grok Build", ["grokbuild"]), ("GitHub Copilot", ["githubcopilot", "copilot"]), ("Gemini CLI", ["geminicli"]),
+        ("Claude Code", ["claudecode", "cloudcode", "clockcode", "cloco", "克劳德code", "克劳德扣的"]), ("Grok Bot", ["grokbot", "古罗伯", "古萝卜", "格罗克bot", "古罗克bot"]), ("Grok Build", ["grokbuild"]), ("GitHub Copilot", ["githubcopilot", "copilot"]), ("Gemini CLI", ["geminicli"]),
         ("Claude", ["claude", "claud", "cloud", "clock", "clod", "clo", "克劳德", "克洛德", "克劳的", "克劳", "可劳德"]), ("Codex", ["codex", "codecs", "codes", "todex", "科德克斯", "扣德克斯", "寇德克斯"]), ("ChatGPT", ["chatgpt", "chadgpt", "gpt"]), ("Cursor", ["cursor", "克瑟", "科瑟"]),
         ("Gemini", ["gemini", "杰米尼", "杰米奈"]), ("Grok", ["grok", "grow", "格罗克", "古罗克"]), ("Kimi", ["kimi"]), ("豆包", ["豆包", "豆糕"]), ("DeepSeek", ["deepseek", "deep", "深度求索"]), ("通义千问", ["通义千问", "千问", "通义", "qwen"]), ("腾讯元宝", ["腾讯元宝", "元宝"]),
         ("Perplexity", ["perplexity"]), ("Windsurf", ["windsurf"]), ("Trae", ["trae"]), ("Antigravity", ["antigravity", "反重力"]), ("Kiro", ["kiro"]), ("OpenCode", ["opencode"]), ("Manus", ["manus"]), ("Orca", ["orca", "欧卡", "奥卡"]), ("Warp", ["warp"]), ("Zed", ["zed"]),
@@ -38,7 +38,7 @@ public enum Relay {
     }
     /// Whether the app in front is one that "它" can mean: an agent, a terminal, or a browser showing one. Chats with people are not.
     public static func isAgent(app: String, title: String, bundleID: String) -> Bool {
-        if Gate.terminals.contains(bundleID) || agent(named: app) != nil { return true }
+        if Gate.terminals.contains(bundleID) || bundles.values.contains(where: { $0.contains(bundleID) }) || agent(named: app) != nil { return true }
         guard browsers.contains(bundleID) else { return false }
         let t = title.lowercased(); return agents.contains { a in a.name.count > 3 && t.contains(a.name.lowercased()) }
     }

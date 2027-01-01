@@ -271,6 +271,7 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
     }
     @Test func knowsAnAgentInFront() {
         #expect(Relay.isAgent(app: "Claude", title: "", bundleID: "x")); #expect(Relay.isAgent(app: "Codex 西雅图", title: "", bundleID: "x")); #expect(Relay.isAgent(app: "终端", title: "", bundleID: "com.apple.Terminal"))
+        #expect(Relay.isAgent(app: "Sand", title: "", bundleID: "com.anysphere.sand") && Relay.isAgent(app: "Google Gemini", title: "", bundleID: "com.google.GeminiMacOS"))   // by bundle, whatever the app calls itself
         #expect(Relay.isAgent(app: "Safari浏览器", title: "ChatGPT", bundleID: "com.apple.Safari")); #expect(!Relay.isAgent(app: "Safari浏览器", title: "天气预报", bundleID: "com.apple.Safari"))
         #expect(!Relay.isAgent(app: "微信", title: "Claude 交流群", bundleID: "com.tencent.xinWeChat")); #expect(!Relay.isAgent(app: "备忘录", title: "", bundleID: "com.apple.Notes"))
     }
@@ -416,13 +417,15 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
     @Test func heardNamesRouteToTheRightAgent() {
         for (s, who, what) in [("让反重力继续", "Antigravity", "继续"), ("跟反重力说打开设置", "Antigravity", "打开设置"), ("Tell Antigravity to continue.", "Antigravity", "continue."),
                                ("让古罗伯继续", "Grok Bot", "继续"), ("跟古萝卜说继续", "Grok Bot", "继续"), ("让格罗克bot写个标题", "Grok Bot", "写个标题"),
+                               ("让格罗克 Bot 写个标题", "Grok Bot", "写个标题"), ("让古罗克bot继续", "Grok Bot", "继续"),
                                ("让欧卡继续", "Orca", "继续"), ("跟奥卡说打开备忘录", "Orca", "打开备忘录"), ("Ask Orca to summarize this", "Orca", "summarize this")] {
             #expect(Relay.match(s, front: false) == .init(who, what), "\(s): \(String(describing: Relay.match(s, front: false)))")
         }
         Lang.$forced.withValue(.zh) {
-            #expect(Relay.known("反重力") == "Antigravity" && Relay.known("欧卡") == "Orca" && Relay.known("奥卡") == "Orca")
+            #expect(Relay.known("反重力") == "Antigravity" && Relay.known("欧卡") == "Orca" && Relay.known("奥卡") == "Orca" && Relay.known("古罗伯") == "Grok Bot")
             #expect(Relay.known("菠萝") == nil && Relay.known("罗伯") == nil)
         }
+        Lang.$forced.withValue(.en) { #expect(Relay.known("反重力") == nil && Relay.known("欧卡") == nil) }
     }
     @Test func ordinaryWordsDoNotReachAnAgent() {
         for s in ["让罗伯继续", "让菠萝继续", "打开反重力引擎", "打开欧卡商店", "让皮卡丘继续", "反重力是什么"] { #expect(Relay.match(s, front: false) == nil, "\(s)") }
