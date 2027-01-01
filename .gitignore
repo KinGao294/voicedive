@@ -8,3 +8,4 @@ __pycache__/
 *.log
 windows/**/bin/
 windows/**/obj/
+windows/ChineseSimplified.isl

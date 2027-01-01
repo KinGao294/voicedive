@@ -28,14 +28,19 @@ desktop)
 sound)   # a cable from the speaker to the microphone: the app hears the recordings, and also its own voice, through the real sound system
     git clone -q --depth 1 https://github.com/LABSN/sound-ci-helpers && powershell -NoProfile -ExecutionPolicy Bypass -File sound-ci-helpers/windows/setup_sound.ps1
     ps "Get-CimInstance Win32_SoundDevice | Format-Table Name, Status"
-    ps "foreach (\$n in 'OCR', 'TextToSpeech') { Add-WindowsCapability -Online -Name \"Language.\$n~~~zh-CN~0.0.1.0\" | Out-Null }" || true
-    model; app app true; voices; bad=0; for l in en zh; do echo "== $l"; bench/Bench.exe drive app/VoiceDive.exe voices/$l out/$l $l aloud || bad=1; done; exit $bad ;;
+    model; app app true; voices; bad=0; bench/Bench.exe drive app/VoiceDive.exe voices/en out/en en aloud || bad=1
+    # A PC in China has these; this machine has to fetch them, which now and then takes too long.
+    timeout 420 powershell -NoProfile -Command "foreach (\$n in 'OCR', 'TextToSpeech') { Add-WindowsCapability -Online -Name \"Language.\$n~~~zh-CN~0.0.1.0\" | Out-Null }" || echo "no Chinese voice today"
+    bench/Bench.exe drive app/VoiceDive.exe voices/zh out/zh zh aloud || bad=1; exit $bad ;;
 package)
     model; app app false; version=$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' windows/Directory.Build.props)
     # The hooks for tests must not be in what people get.
     if tr -d '\0' < app/VoiceDive.dll | grep -qa VOICEDIVE_; then echo "test hooks in the app"; exit 1; fi; rm -f app/*.pdb
-    inno="/c/Program Files (x86)/Inno Setup 6"; ls "$inno/Languages" | tr '\n' ' '; echo
+    inno="/c/Program Files (x86)/Inno Setup 6"; curl -sSfL -o windows/ChineseSimplified.isl https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_1/Files/Languages/Unofficial/ChineseSimplified.isl
     MSYS_NO_PATHCONV=1 "$inno/ISCC.exe" /Qp "/DFiles=..\\app" "/DVersion=$version" windows/setup.iss; ls -l out
-    ps "\$p = Start-Process out\\VoiceDive-$version-Windows-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /LOG=out\\setup.txt' -PassThru -Wait; \"setup ended with \$(\$p.ExitCode)\"; Get-ChildItem \$env:LOCALAPPDATA\\Programs\\VoiceDive | Measure-Object Length -Sum | Format-List Count, Sum"
-    bench/Bench.exe welcome "$LOCALAPPDATA/Programs/VoiceDive/VoiceDive.exe" out ;;
+    setup() { ps "\$p = Start-Process '$1' '/VERYSILENT /SUPPRESSMSGBOXES /LOG=out\\$2.txt' -PassThru -Wait; '$2 ended with ' + \$p.ExitCode; exit \$p.ExitCode"; }
+    there="$LOCALAPPDATA/Programs/VoiceDive"; new="out\\VoiceDive-$version-Windows-Setup.exe"; setup "$new" install; bench/Bench.exe welcome "$there/VoiceDive.exe" out
+    # A newer version over one that is running, and everything gone afterwards, except what the user taught it.
+    "$there/VoiceDive.exe" & sleep 4; setup "$new" update; "$there/VoiceDive.exe" --quiet & sleep 4; tasklist | grep VoiceDive
+    taskkill //F //IM VoiceDive.exe; setup "$(cygpath -w "$there/unins000.exe")" uninstall; sleep 3; ls "$there" 2>/dev/null && exit 1; ls "$APPDATA/VoiceDive" ;;
 esac

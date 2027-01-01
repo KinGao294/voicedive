@@ -31,8 +31,9 @@ RestartApplications=no
 ShowLanguageDialog=no
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
-#if FileExists(AddBackslash(CompilerPath) + "Languages\ChineseSimplified.isl")
-Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; Not part of Inno Setup itself; ci.sh fetches it from the same project.
+#if FileExists(AddBackslash(SourcePath) + "ChineseSimplified.isl")
+Name: "zh"; MessagesFile: "ChineseSimplified.isl"
 #endif
 [InstallDelete]
 Type: files; Name: "{app}\*.dll"
