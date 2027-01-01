@@ -2,7 +2,8 @@
 
 和 Mac 版是同一套规矩、同一套模型、同样的用法：按住 <kbd>Q</kbd> 点一下 <kbd>空格</kbd>，说话，它看着屏幕替你做，做完用声音告诉你。Mac 版用 Swift 写，这里用 C# 重写了一遍。
 
-- 需要 64 位的 Windows 10（2004 或更高）或 Windows 11，要有话筒。Windows 10 上没有试过。
+- 下载：[VoiceDive-0.2.0-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.0/VoiceDive-0.2.0-Windows-Setup.exe)，194 MB。
+- 需要 64 位的 Windows 10（2004 或更高）或 Windows 11，要有话筒。目前只在 GitHub 的云端机器（Windows Server 2025）上试过。
 - 装好以后约 400 MB，其中一半是语音识别模型。录音只在本机识别，不上传。
 - 不要管理员权限。记忆文档、设置和统计在 `%APPDATA%\VoiceDive`，日志在 `%LOCALAPPDATA%\VoiceDive`，OpenRouter 密钥在 Windows 的凭据管理器里。
 - 安装包还没有买签名证书，第一次打开时 Windows 会拦一下：点「更多信息」，再点「仍要运行」。开着「智能应用控制」的电脑会直接拒绝，目前没有别的办法。
