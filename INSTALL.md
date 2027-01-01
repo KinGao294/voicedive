@@ -35,7 +35,7 @@ After an update, or `UP TO DATE`, everything is still set up: say so and stop he
 After a first installation the setup window is open, and three things are left that only the user can do. Finish by telling them these, in their language:
 
 1. **Permissions.** The setup window asks for the microphone, screen recording and accessibility. The user turns each one on in System Settings.
-2. **OpenRouter.** The user clicks the button in the setup window, signs in and approves in the browser. The account needs a small balance; an hour of non-stop use costs roughly $0.20.
+2. **Model connection.** Alternatively, the user can choose Custom API and enter a trusted streaming Chat Completions Base URL, model and key in the app. Never ask for keys in chat. **OpenRouter (default).** The user clicks the button in the setup window, signs in and approves in the browser. The account needs a small balance; an hour of non-stop use costs roughly $0.20.
 3. **Talk.** Hold Q, tap Space, and say "Scroll down" or "往下滑".
 
 Please do not:

@@ -63,6 +63,22 @@ swift build && scripts/rehearse.sh "打开张伟的聊天" "他说了什么"
 python3 bench/decide.py perplexity/guardian-1-decider cloudflare/clef-flash
 ```
 
+## Custom API
+
+「测试连接」只对当前输入或选中的配置发起 `GET <Base URL>/models`，按 `data[].id` 精确匹配模型。测试不保存、不切换服务、不推理。配置改变时丢弃旧结果。模型列表不可用时仍可手动保存。
+
+自定义 API 推理只走流式 `POST <Base URL>/chat/completions`。模型需能遵循 VoiceDive 的动作格式，多步操作还要求能返回候选动作 JSON。兼容性依模型而异。密钥与地址整组保存在独立钥匙串条目，偏好设置只记选中 ID。读取失败时停用模型，不回退到 OpenRouter。关闭截图时只发文字，图像定位不可用。更换地址会清空密钥并关闭截图。流式回复须以 `[DONE]` 或 `finish_reason: "stop"` 结束，避免把断流时的半句当作完整动作。停用后可以在管理页删除配置。订阅授权不在范围内。
+
+```sh
+bash scripts/verify-custom-api.sh
+# 已有图形会话和录屏权限时，同时输出原版与改版中英文截图
+GALLERY=1 bash scripts/verify-custom-api.sh
+```
+
+脚本需要仓库内的原版提交、macOS 26、Swift 6.2 和 Python 3。不会安装应用、签名、授权或使用真实服务。用临时目录编译原版和改版、运行单测，用本地模拟服务和虚构屏幕检查主动连接测试、鉴权失败、超时、真实演练入口、流式结果和拒绝重定向。图库只验证能生成图片，仍需检查文字、遮挡和按钮。
+
+手工验收请用隔离测试用户，保持麦克风关闭。从首次引导及菜单栏「权限与连接」进入模型页，检查默认登录和粘贴入口。使用两个不同的本机模拟地址和假密钥保存、关闭、重开，确认当前配置正确。切回 OpenRouter 后检查原配置仍在，再删除停用配置。检查空模型、远程 HTTP、无效地址、拒绝钥匙串访问和禁用截图。不要连接真实模型。
+
 ## 签名和打包
 
 `scripts/bundle.sh` 用钥匙串里第一个 Apple 开发者证书签名，也可以用 `SIGN_ID` 指定。没有证书时是临时签名，每次重新编译后，系统都会要求重新授权。

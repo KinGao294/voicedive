@@ -81,7 +81,7 @@ import DiveCore
         mode = .starting; reply = L("正在准备…", "Getting ready…"); heard = ""; deaf = false
         let nth = UserDefaults.standard.integer(forKey: "sessions"); if nth < 5 { UserDefaults.standard.set(nth + 1, forKey: "sessions") }; hints = nth < 5
         memory.changed = { [weak self] in self?.expectWords() }; memory.reload(); expectWords()
-        checkPermissions(); keyless = brain.key == nil
+        checkPermissions(); keyless = !brain.service.connected
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated {
             guard let self else { return }
             self.checkPermissions(); if CACurrentMediaTime() - self.saved > 30 { self.enter(); self.keep(); self.saved = CACurrentMediaTime() }   // so that a crash costs half a minute at most
@@ -236,7 +236,7 @@ import DiveCore
         let phrase = carry.isEmpty && (Reflex.match(text, windows: eyes.state.windows, resolveApp: called) != nil || Reflex.isFiller(text))
         let known = aheadDone?.text == text ? aheadDone?.decision : nil, relayed = carry.isEmpty && passOn(text) != nil   // needs no model
         // The slow brain gets a head start while we make sure the person is done; it is dropped if they go on.
-        if !phrase, !relayed, h.settled, silence >= 0.45, aheadTalk?.text != text, brain.key != nil, Endpointer.looksFinished(text) {
+        if !phrase, !relayed, h.settled, silence >= 0.45, aheadTalk?.text != text, brain.service.routerKey != nil, Endpointer.looksFinished(text) {
             aheadTalk?.talk.cancel(); aheadTalk = nil
             if let k = known, case .act = k.choice, k.confidence >= threshold {} else { aheadTalk = (text, talk(text, [])) }
         }
@@ -284,7 +284,7 @@ import DiveCore
 
     /// Asks the fast brain before the sentence is confirmed over, to hide the network delay behind the pause.
     private func speculate(_ text: String) {
-        guard brain.key != nil, ahead?.text != text else { return }
+        guard brain.service.routerKey != nil, ahead?.text != text else { return }
         ahead?.work.cancel()
         let q = ask(text), w = Task { await brain.decide(q) }
         ahead = (text, eyes.state.version, w)
@@ -319,7 +319,7 @@ import DiveCore
             default: return reflex(r.command)
             }
         }
-        guard brain.key != nil else { finish(L("还没连接模型，只听得懂固定口令", "No model connected, so only fixed phrases work")); return }
+        guard brain.service.connected else { finish(L("还没连接模型，只听得懂固定口令", "No model connected, so only fixed phrases work")); return }
         let early = ahead?.text == text ? ahead : nil, known = aheadDone?.text == text ? aheadDone?.decision : nil
         let begun = aheadTalk?.text == text ? aheadTalk?.talk : nil
         if begun == nil { aheadTalk?.talk.cancel() }
@@ -330,7 +330,7 @@ import DiveCore
         if !Reflex.isQuestion(text) { acknowledge() }   // a question gets its answer and nothing before it
         // Unless the answer is already known, the slow brain starts now as well, so a sentence the fast brain cannot settle loses no time.
         var spare: Brain.Talk?
-        if let k = known, case .act = k.choice, k.confidence >= threshold { begun?.cancel() } else { spare = begun ?? talk(text, []) }
+        if let k = known, case .act = k.choice, k.confidence >= threshold { begun?.cancel() } else if brain.service.routerKey != nil { spare = begun ?? talk(text, []) }
         task = Task { await run(text, early?.work, spare) }
     }
     /// Confirms by using the new words straight away.
@@ -598,7 +598,7 @@ import DiveCore
         let t0 = CACurrentMediaTime(); steps = 0
         defer { spare?.cancel(); if !Task.isCancelled { mode = .listening; task = nil } }
         // Talk about the memory itself has nothing to do with the screen, so it skips the fast brain.
-        let ok = Notebook.isDirect(goal) ? await respond(goal, [], spare, 0) : await pursue(goal, first: await early?.value, depth: 0, t0: t0, spare: spare)
+        let ok = (brain.service.routerKey == nil || Notebook.isDirect(goal)) ? await respond(goal, [], spare, 0) : await pursue(goal, first: await early?.value, depth: 0, t0: t0, spare: spare)
         // Every request ends with a word about what came of it.
         if !Task.isCancelled, !closed { finish(ok ? (steps > 0 ? lastAction?.outcome : nil) ?? L("办好了", "Done") : L("这句没办成，换个说法再说一遍", "That didn’t work. Try saying it another way")) }
     }
@@ -609,7 +609,26 @@ import DiveCore
         var history: [String] = [], done: [Action] = [], d = first, unsure = 0, dead = 0
         for step in 0..<12 {
             if Task.isCancelled { return false }
-            if d == nil { mode = .thinking; d = await brain.decide(ask(goal, history)) }
+            if d == nil {
+                mode = .thinking
+                let request = ask(goal, history)
+                // Custom chats start in respond(). Resolve their STEP lines using the same
+                // candidates and action gates, without calling the OpenRouter decisions API.
+                if case .custom = brain.service {
+                    let prompt = Self.rules + """
+                     Choose one action ID from the supplied state. Return only JSON of the form
+                     {"answers":{"next":{"choice":"ID","confidence":0.0},"risky":{"noul":1.0},"single":{"noul":0.0}}}.
+                     Use probabilities from 0 to 1. Use look for a missing visual target or done if already complete.
+                    """
+                    var answer = ""
+                    let chat = brain.stream(system: prompt, user: request.chatPrompt, maxTokens: 180)
+                    defer { chat.cancel() }
+                    do { for try await piece in chat.pieces { answer += piece } }
+                    catch { finish(L("无法判断下一步", "Could not resolve this step")); return false }
+                    d = request.chatDecision(answer)
+                    if d == nil { finish(L("模型没有返回有效动作", "The model returned no valid action")); return false }
+                } else { d = await brain.decide(request) }
+            }
             guard !Task.isCancelled else { return false }
             guard let c = d else {
                 if depth == 0 { return await respond(goal, history, spare, depth) }
@@ -743,7 +762,7 @@ import DiveCore
     private func respond(_ goal: String, _ history: [String], _ spare: Brain.Talk?, _ depth: Int) async -> Bool {
         mode = .thinking
         // Few readable names, or a question about how something looks: the slow brain needs the picture too.
-        let picture = hands.rehearse == nil && (eyes.state.items.count < 12 || ["图", "照片", "画面", "颜色", "长什么样", "好看", "picture", "photo", "image", "color", "colour", "look like"].contains { goal.lowercased().contains($0) })
+        let picture = brain.service.allowsImages && hands.rehearse == nil && (eyes.state.items.count < 12 || ["图", "照片", "画面", "颜色", "长什么样", "好看", "picture", "photo", "image", "color", "colour", "look like"].contains { goal.lowercased().contains($0) })
         var n = 0, moves = 0, over = false, last: [ScriptLine] = []
         // Talk waits for the line behind it: before an action it is only shown, otherwise it is the answer and is spoken. "记住了" must also be true first.
         var held: String?, told = false   // the outcome is spoken once, even if the next round reports it again
@@ -872,7 +891,7 @@ import DiveCore
     /// Finds an unlabelled target from the picture of the front window.
     /// Returns nil when it is not there.
     private func look(_ goal: String) async -> Bool? {
-        guard hands.rehearse == nil else { return nil }
+        guard brain.service.allowsImages, hands.rehearse == nil else { return nil }
         mode = .thinking; reply = L("我看看…", "Let me look…")
         guard let p = eyes.picture() else { return nil }
         var out = ""
