@@ -15,7 +15,7 @@ app() { dotnet publish windows/App/App.csproj -c Release -v q -p:Testing=$2 -o "
 # Windows reads the English sentences itself; the Chinese ones are in Tests/voices, made with an open voice model.
 voices() {
     ps "Add-Type -AssemblyName System.Speech; \$s = New-Object Speech.Synthesis.SpeechSynthesizer; \$f = New-Object Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono; New-Item -ItemType Directory -Force voices\\en | Out-Null
-        foreach (\$l in @(@('open-notepad', 'Open Notepad.'), @('write', 'Type buy some milk tomorrow.'), @('scroll-down', 'Scroll down.'), @('question', 'What is this text about?'))) { \$s.SetOutputToWaveFile(\"\$pwd\\voices\\en\\\$(\$l[0]).wav\", \$f); \$s.Speak(\$l[1]); \$s.SetOutputToNull() }"
+        foreach (\$l in @(@('open-notepad', 'Open Notepad.'), @('write', 'Type buy some milk tomorrow.'), @('scroll-down', 'Scroll down.'), @('click', 'Click Format.'), @('question', 'What is this text about?'))) { \$s.SetOutputToWaveFile(\"\$pwd\\voices\\en\\\$(\$l[0]).wav\", \$f); \$s.Speak(\$l[1]); \$s.SetOutputToNull() }"
     cp -r windows/Tests/voices/zh voices/zh
 }
 
@@ -24,7 +24,8 @@ rules) dotnet test windows/Tests/Tests.csproj --logger "console;verbosity=minima
 desktop)
     ps "(Get-CimInstance Win32_OperatingSystem).Caption; Add-Type -AssemblyName System.Windows.Forms; [string][Windows.Forms.Screen]::PrimaryScreen.Bounds;"
     model; app "测试 app" true; voices; bench/Bench.exe hear model voices/en/*.wav voices/zh/*.wav; bad=0
-    for l in en zh; do echo "== $l"; bench/Bench.exe drive "测试 app/VoiceDive.exe" voices/$l out/$l $l || bad=1; done; exit $bad ;;
+    for l in en zh; do echo "== $l"; bench/Bench.exe drive "测试 app/VoiceDive.exe" voices/$l out/$l $l || bad=1; done
+    echo "== en, on a sharp screen"; bench/Bench.exe display 1920 1080 150; bench/Bench.exe drive "测试 app/VoiceDive.exe" voices/en out/sharp en || bad=1; exit $bad ;;
 sound)   # a cable from the speaker to the microphone: the app hears the recordings, and also its own voice, through the real sound system
     git clone -q --depth 1 https://github.com/LABSN/sound-ci-helpers && powershell -NoProfile -ExecutionPolicy Bypass -File sound-ci-helpers/windows/setup_sound.ps1
     ps "Get-CimInstance Win32_SoundDevice | Format-Table Name, Status"
@@ -38,7 +39,7 @@ package)
     if tr -d '\0' < app/VoiceDive.dll | grep -qa VOICEDIVE_; then echo "test hooks in the app"; exit 1; fi; rm -f app/*.pdb
     inno="/c/Program Files (x86)/Inno Setup 6"; curl -sSfL -o windows/ChineseSimplified.isl https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_1/Files/Languages/Unofficial/ChineseSimplified.isl
     MSYS_NO_PATHCONV=1 "$inno/ISCC.exe" /Qp "/DFiles=..\\app" "/DVersion=$version" windows/setup.iss; ls -l out
-    setup() { ps "\$p = Start-Process '$1' '/VERYSILENT /SUPPRESSMSGBOXES /LOG=out\\$2.txt' -PassThru -Wait; '$2 ended with ' + \$p.ExitCode; exit \$p.ExitCode"; }
+    setup() { ps "\$p = Start-Process '$1' '/VERYSILENT /SUPPRESSMSGBOXES /LOG=$(cygpath -w "$PWD/out/$2.txt")' -PassThru -Wait; '$2 ended with ' + \$p.ExitCode; exit \$p.ExitCode"; }
     there="$LOCALAPPDATA/Programs/VoiceDive"; new="out\\VoiceDive-$version-Windows-Setup.exe"; setup "$new" install; bench/Bench.exe welcome "$there/VoiceDive.exe" out
     # A newer version over one that is running, and everything gone afterwards, except what the user taught it.
     "$there/VoiceDive.exe" & sleep 4; setup "$new" update; "$there/VoiceDive.exe" --quiet & sleep 4; tasklist | grep VoiceDive

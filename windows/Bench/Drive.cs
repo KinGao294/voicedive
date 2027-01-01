@@ -15,7 +15,24 @@ static partial class Drive
     [LibraryImport("user32")] private static partial int GetSystemMetrics(int i);
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetForegroundWindow(nint w);
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindow(nint w, int how);
+    [LibraryImport("user32")] private static partial int IsWindowVisible(nint w);
     [LibraryImport("winmm", EntryPoint = "PlaySoundW", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PlaySound(string file, nint module, uint flags);
+    [LibraryImport("shcore")] private static partial int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
+    [LibraryImport("user32")] private static partial nint MonitorFromWindow(nint w, uint or);
+    static bool Menu() { nint w = 0; while ((w = FindWindowEx(0, w, "#32768", null)) != 0) if (IsWindowVisible(w) != 0) return true; return false; }
+    [LibraryImport("user32", EntryPoint = "SystemParametersInfoW")] private static partial int SystemParametersInfo(uint what, int number, nint p, uint save);
+    [LibraryImport("user32", EntryPoint = "ChangeDisplaySettingsW")] private static unsafe partial int ChangeDisplaySettings(byte* mode, uint flags);
+    [LibraryImport("user32", EntryPoint = "EnumDisplaySettingsW")] private static unsafe partial int EnumDisplaySettings(nint device, int mode, byte* m);
+    /// <summary>Another size of the screen, and how much everything on it is enlarged.</summary>
+    public static unsafe int Display(int width, int height, int percent)
+    {
+        var m = stackalloc byte[220]; *(ushort*)(m + 68) = 220; EnumDisplaySettings(0, -1, m); *(uint*)(m + 72) = 0x180000; *(int*)(m + 172) = width; *(int*)(m + 176) = height; var r = ChangeDisplaySettings(m, 1);
+        // Steps of 25 % away from what Windows recommends; not documented, but it is what the Settings app uses as well.
+        for (int step = 0; step < 5; step++) { SystemParametersInfo(0x9F, step, 0, 1); Thread.Sleep(1200); using var p = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["dpi"]) { RedirectStandardOutput = true, UseShellExecute = false })!; var now = p.StandardOutput.ReadToEnd().Trim(); Console.WriteLine($"size {r}, step {step}: {now}"); if (now.EndsWith($" {percent} %")) return 0; }
+        return 1;
+    }
+    public static int Dpi() { SetProcessDpiAwarenessContext(-4); GetDpiForMonitor(MonitorFromWindow(0, 1), 0, out var dpi, out _); Console.WriteLine($"{GetSystemMetrics(0)} x {GetSystemMetrics(1)}, {dpi * 100 / 96} %"); return 0; }
+    [LibraryImport("user32")] private static partial int SetProcessDpiAwarenessContext(nint c);
     static unsafe string Title(nint w) { var b = stackalloc char[300]; return new(b, 0, GetWindowText(w, b, 300)); }
     static unsafe string Class(nint w) { var b = stackalloc char[200]; return new(b, 0, GetClassName(w, b, 200)); }
     static unsafe string Inside(nint w) { var c = nint.Zero; while ((c = FindWindowEx(w, c, null, null)) != 0) { if (Class(c) is "Edit" or "RichEditD2DPT") { var b = new char[60_000]; fixed (char* p = b) { var n = (int)SendMessage(c, 0x0D, b.Length, p); return new(b, 0, n); } } if (Inside(c) is { Length: > 0 } s) return s; } return ""; }
@@ -31,7 +48,7 @@ static partial class Drive
     }
     static void Shot(string name)
     {
-        var file = Path.Combine(shots, $"{++number:00}-{name}.png"); var s = $"Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap {GetSystemMetrics(0)},{GetSystemMetrics(1)}; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save('{file}')";
+        var file = Path.Combine(shots, $"{++number:00}-{name}.png"); var s = $"Add-Type -Namespace N -Name D -MemberDefinition '[DllImport(\"user32\")] public static extern int SetProcessDpiAwarenessContext(IntPtr c);'; [void][N.D]::SetProcessDpiAwarenessContext([IntPtr](-4)); Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap {GetSystemMetrics(0)},{GetSystemMetrics(1)}; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save('{file}')";
         using var p = Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-Command", s]) { UseShellExecute = false })!; p.WaitForExit(20_000);
     }
     static void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what}"); if (!ok) bad++; }
@@ -39,7 +56,7 @@ static partial class Drive
     /// <summary>The first steps of somebody who has just installed the app, page by page, without signing in.</summary>
     public static async Task<int> Welcome(string app, string pictures)
     {
-        shots = Path.GetFullPath(pictures); var p = Process.Start(new ProcessStartInfo(Path.GetFullPath(app)) { UseShellExecute = false })!; home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceDive");
+        SetProcessDpiAwarenessContext(-4); shots = Path.GetFullPath(pictures); var p = Process.Start(new ProcessStartInfo(Path.GetFullPath(app)) { UseShellExecute = false })!; home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceDive");
         void Tap(byte k) { keybd_event(k, 0, 0, 0); keybd_event(k, 0, 2, 0); }
         var c = Clock.Now; Check(await Until(25, () => Title(GetForegroundWindow()) == "VoiceDive"), $"the welcome window opens, after {Clock.Now - c:0.0} s"); await Task.Delay(1500); Shot("welcome"); Tap(0x0D); await Task.Delay(1500); Shot("model");
         Check(!p.HasExited, "the app is still running"); Check(!LogText().Contains("fatal") && !LogText().Contains("error:"), "no errors in the log");
@@ -49,7 +66,7 @@ static partial class Drive
     /// <param name="a">the app, a folder with recordings, a folder for pictures and logs, the language, and "aloud" to play the recordings through the speaker, for a PC whose microphone hears its speaker</param>
     public static async Task<int> Run(string[] a)
     {
-        var (app, voices, zh) = (Path.GetFullPath(a[0]), a[1], a.ElementAtOrDefault(3) == "zh"); var aloud = a.ElementAtOrDefault(4) == "aloud"; shots = Path.GetFullPath(a[2]); Directory.CreateDirectory(shots); home = Path.Combine(shots, zh ? "资料夹 home" : "home"); var say = Path.Combine(home, "say"); Directory.CreateDirectory(say);
+        var (app, voices, zh) = (Path.GetFullPath(a[0]), a[1], a.ElementAtOrDefault(3) == "zh"); var aloud = a.ElementAtOrDefault(4) == "aloud"; SetProcessDpiAwarenessContext(-4); shots = Path.GetFullPath(a[2]); Directory.CreateDirectory(shots); home = Path.Combine(shots, zh ? "资料夹 home" : "home"); var say = Path.Combine(home, "say"); Directory.CreateDirectory(say);
         File.WriteAllText(Path.Combine(home, "settings.json"), $"{{\"setupDone\": true, \"lang\": \"{(zh ? "zh" : "en")}\"}}"); using var mock = new Mock();
         var s = new ProcessStartInfo(app) { UseShellExecute = false }; foreach (var (k, v) in new[] { ("VOICEDIVE_HOME", home), ("VOICEDIVE_API", mock.At), ("VOICEDIVE_KEY", "sk-made-up"), ("VOICEDIVE_SAY", aloud ? "" : say) }) s.Environment[k] = v;
         using var p = Process.Start(s)!; int from = 0;
@@ -62,6 +79,11 @@ static partial class Drive
             Speak("open-notepad"); var opened = await Until(14, () => Class(GetForegroundWindow()) == "Notepad"); Check(opened, $"“open Notepad” brings Notepad to the front (now: {Title(GetForegroundWindow())})"); Shot("notepad"); await Task.Delay(2500);
             Speak("write"); var pad = GetForegroundWindow(); var typed = await Until(14, () => Inside(pad).Contains(zh ? "牛奶" : "milk", StringComparison.OrdinalIgnoreCase)); Check(typed, $"“write …” types into it: “{Inside(pad)}”"); Shot("written"); await Until(5, () => Logged("reply starts")); await Task.Delay(2500);
 
+            if (File.Exists(Path.Combine(voices, "click.wav")))
+            {
+                Front("Untitled"); Front("*Untitled"); await Task.Delay(500); Speak("click"); Check(await Until(12, Menu), "“click Format” opens that menu"); Shot("clicked");
+                keybd_event(0x1B, 0, 0, 0); keybd_event(0x1B, 0, 2, 0); await Task.Delay(1500); if (!LogText()[from..].Contains("utterance")) Console.WriteLine("     not heard");
+            }
             var text = Path.Combine(home, "long.txt"); File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => $"Line {i} of a long text to scroll through")); using (Process.Start(new ProcessStartInfo("notepad.exe", [text]) { UseShellExecute = false })) { }
             await Until(8, () => Front("long")); await Task.Delay(1500); Speak("scroll-down"); Check(await Until(12, () => Logged("scrolled at place")), "“scroll down” moves the text"); Shot("scrolled"); await Task.Delay(1500);
             Speak("question"); Check(await Until(14, () => mock.Asked.Any(x => x.Path == "chat/completions" && x.Body.Contains("long")) && Logged("slow brain first token")), "a question reaches the slow brain, with the window that is in front"); await Task.Delay(700); Shot("answer"); await Task.Delay(2500);
