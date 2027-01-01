@@ -22,7 +22,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.2</string>
+<key>CFBundleShortVersionString</key><string>0.1.3</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
@@ -30,7 +30,7 @@ cat > "$APP/Contents/Info.plist" <<'P'
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>LSUIElement</key><true/>
 <key>NSHumanReadableCopyright</key><string>Copyright 2026 Kin Gao. PolyForm Noncommercial License 1.0.0.</string>
-<key>NSMicrophoneUsageDescription</key><string>To hear you while a session is on. Speech is recognised on this Mac and recordings never leave it; the recognised text goes to the models on OpenRouter.</string>
+<key>NSMicrophoneUsageDescription</key><string>To hear you while a session is on. Speech is recognised on this Mac and recordings never leave it; the recognised text goes to the model service you chose.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>To turn what you say into text on this Mac.</string>
 <key>NSAppleEventsUsageDescription</key><string>To change the system volume.</string>
 </dict></plist>
@@ -39,7 +39,7 @@ mkdir -p "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/zh-Hans.lpr
 echo '"CFBundleDisplayName" = "VoiceDive";' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
 cat > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings" <<'P'
 "CFBundleDisplayName" = "VoiceDive";
-"NSMicrophoneUsageDescription" = "会话开启时听你说话，识别在本机完成，录音不上传；识别出的文字会发给 OpenRouter 上的模型。";
+"NSMicrophoneUsageDescription" = "会话开启时听你说话，识别在本机完成，录音不上传；识别出的文字会发给你选的模型服务。";
 "NSSpeechRecognitionUsageDescription" = "在本机把你说的话转成文字。";
 "NSAppleEventsUsageDescription" = "用来调节系统音量。";
 P

@@ -87,7 +87,7 @@ import DiveCore
         let k = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard case .openRouter = service, canSwitch, !k.isEmpty else { return }
         guard k.hasPrefix("sk-or-"), k.utf8.allSatisfy({ (33...126).contains($0) }) else {
-            step = .failed(L("这里只能粘贴 OpenRouter 密钥，其他服务请选择自定义 API", "Use an OpenRouter key here or choose Custom API."))
+            step = .failed(L("这里只认 OpenRouter 的密钥，别家的请点下面的“模型配置”", "Only an OpenRouter key goes here. For other providers click Models below"))
             return
         }
         close(); step = .checking
