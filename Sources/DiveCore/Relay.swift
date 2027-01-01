@@ -11,14 +11,15 @@ public enum Relay {
 
     /// Agents by their usual name, with other spellings and what the Chinese recogniser makes of them. Longer names come first.
     public static let agents: [(name: String, heard: [String])] = [
-        ("Claude Code", ["claudecode", "cloudcode", "clockcode", "cloco", "克劳德code", "克劳德扣的"]), ("Grok Bot", ["grokbot"]), ("Grok Build", ["grokbuild"]), ("GitHub Copilot", ["githubcopilot", "copilot"]), ("Gemini CLI", ["geminicli"]),
+        ("Claude Code", ["claudecode", "cloudcode", "clockcode", "cloco", "克劳德code", "克劳德扣的"]), ("Grok Bot", ["grokbot", "古罗伯", "古萝卜", "格罗克bot"]), ("Grok Build", ["grokbuild"]), ("GitHub Copilot", ["githubcopilot", "copilot"]), ("Gemini CLI", ["geminicli"]),
         ("Claude", ["claude", "claud", "cloud", "clock", "clod", "clo", "克劳德", "克洛德", "克劳的", "克劳", "可劳德"]), ("Codex", ["codex", "codecs", "codes", "todex", "科德克斯", "扣德克斯", "寇德克斯"]), ("ChatGPT", ["chatgpt", "chadgpt", "gpt"]), ("Cursor", ["cursor", "克瑟", "科瑟"]),
         ("Gemini", ["gemini", "杰米尼", "杰米奈"]), ("Grok", ["grok", "grow", "格罗克", "古罗克"]), ("Kimi", ["kimi"]), ("豆包", ["豆包", "豆糕"]), ("DeepSeek", ["deepseek", "deep", "深度求索"]), ("通义千问", ["通义千问", "千问", "通义", "qwen"]), ("腾讯元宝", ["腾讯元宝", "元宝"]),
-        ("Perplexity", ["perplexity"]), ("Windsurf", ["windsurf"]), ("Trae", ["trae"]), ("Antigravity", ["antigravity"]), ("Kiro", ["kiro"]), ("OpenCode", ["opencode"]), ("Manus", ["manus"]), ("Orca", ["orca"]), ("Warp", ["warp"]), ("Zed", ["zed"]),
+        ("Perplexity", ["perplexity"]), ("Windsurf", ["windsurf"]), ("Trae", ["trae"]), ("Antigravity", ["antigravity", "反重力"]), ("Kiro", ["kiro"]), ("OpenCode", ["opencode"]), ("Manus", ["manus"]), ("Orca", ["orca", "欧卡", "奥卡"]), ("Warp", ["warp"]), ("Zed", ["zed"]),
     ]
     /// Apps that go by another name on the Mac than in conversation: Codex lives inside the ChatGPT app, for one.
     public static let bundles: [String: [String]] = [
         "Claude": ["com.anthropic.claudefordesktop"], "ChatGPT": ["com.openai.chat", "com.openai.codex"], "Codex": ["com.openai.codex"], "Cursor": ["com.todesktop.230313mzl4w4u92"], "豆包": ["com.bot.pc.doubao", "com.work.pc.doubao"],
+        "Antigravity": ["com.google.antigravity"], "Grok Bot": ["com.anysphere.sand"], "Gemini": ["com.google.GeminiMacOS"],
     ]
     /// Other spellings that the English recogniser uses. The Chinese list is no good here: "clock" and "deep" are everyday words.
     private static let english: [String: [String]] = ["Claude Code": ["cloudcode", "clodcode", "clawedcode"], "Claude": ["claud", "clod", "cloud", "clawed", "clode"], "Codex": ["codecs", "kodex", "goldex", "godex", "godecs", "goldexs"], "ChatGPT": ["chadgpt", "gpt"], "Grok": ["grock", "groc"], "Grok Bot": ["grockbot", "grokbob", "grockbob", "grockbach", "grokbach", "grockback", "grokbought", "grockbought", "growbot", "grogbot", "grockbut", "grokbut", "grokbat", "grockbat", "grockbop", "grokbop"], "Grok Build": ["grockbuild", "grokbuilt", "grockbuilt", "grokbill", "growbuild", "gropbild"], "Gemini": ["jemini", "geminy", "jemmyandi", "gemmini"], "GitHub Copilot": ["copilot"],
