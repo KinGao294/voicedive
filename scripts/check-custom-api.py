@@ -13,7 +13,13 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        self.server.calls.append("unexpected GET")
+        # A cloud IDE can probe newly opened ports even when the app is idle.
+        # Only exempt its anonymous root check, never either redirect target.
+        probe = (self.path == "/" and self.headers.get("User-Agent") == "cursor-port-probe"
+                 and "Authorization" not in self.headers and "Cookie" not in self.headers
+                 and "Transfer-Encoding" not in self.headers and self.headers.get("Content-Length", "0") == "0")
+        if not probe:
+            self.server.calls.append("unexpected GET")
         self.send_error(404)
 
     def do_POST(self):
@@ -80,7 +86,8 @@ def run(scenario, expected):
             [sys.argv[1], "-lang", "en", "--rehearse", "What time is the review on Friday?"],
             input="mock-router\n", text=True, capture_output=True, timeout=35, env=env, check=True)
         if other.calls or server.calls != ["/fixture/v1/chat/completions"]:
-            raise SystemExit("FAIL: unexpected number, destination, method, credentials or payload")
+            raise SystemExit(f"FAIL: {scenario} unexpected request or payload "
+                             f"(source={len(server.calls)}, redirect target={len(other.calls)})")
         if any(secret in result.stdout + result.stderr for secret in ("mock-router", "mock-custom")):
             raise SystemExit("FAIL: credential printed")
         if expected not in result.stdout or "partial" in result.stdout:
