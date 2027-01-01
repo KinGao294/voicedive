@@ -35,6 +35,7 @@
   <a href="#four-core-features">Core Features</a> ·
   <a href="#real-cost-about-20-cents-an-hour">Cost Breakdown</a> ·
   <a href="#up-and-running-in-3-minutes">3-Minute Install</a> ·
+  <a href="#windows-trial">Windows Trial</a> ·
   <a href="#personalization">Voice &amp; Memory</a> ·
   <a href="#architecture--privacy">Architecture &amp; Privacy</a> ·
   <a href="#faq">FAQ</a>
@@ -70,7 +71,7 @@ OpenAI's [SkyDive](https://openai.com/index/meet-skydive/) is genuinely brillian
 | **AI Agent Relay** | Built-in **zero-model relay to 26 AI agents** (Grok Bot, Codex, Claude, Cursor, etc.) | Not built for third-party agent delegation |
 | **Transparency** | **Full source code**, live usage stats, swap models via `defaults`, inspect safety gates | Closed black box |
 | **Overall Smarts** | Honestly around ~60% of official right now — PRs welcome to help fill in the remaining 40%! | Stronger |
-| **Platform** | macOS 26+ (Apple silicon) | macOS 26+, Windows |
+| **Platform** | macOS 26+ (Apple silicon), with a [trial for Windows](#windows-trial) | macOS 26+, Windows |
 
 <sub>¹ Plus and Business Standard have a limited 1 hour/week trial through January 2, 2027. ² Worked out from 17 minutes of real, non-stop use (~590 model calls, 1.48M tokens, $0.057) at December 2026 prices; your OpenRouter bill is what counts. Official details checked December 31, 2026.</sub>
 
@@ -166,7 +167,7 @@ No agent can do these for you:
 
 **Hold <kbd>Q</kbd>, tap <kbd>Space</kbd>, and speak.** Say *"Goodbye"* or press Q + Space again to finish.
 
-> You need a Mac with **Apple silicon and macOS 26 or later**. To update, send your agent the sentence from step 1 again.
+> You need a Mac with **Apple silicon and macOS 26 or later**. To update, send your agent the sentence from step 1 again. On a PC, see the [Windows trial](#windows-trial) below.
 
 <details>
 <summary><strong>No agent at hand? Download it yourself</strong></summary>
@@ -198,6 +199,21 @@ open build/VoiceDive.app
 > Want a local `.dmg`? Run `scripts/package.sh --local`. See [docs/development.md](docs/development.md) for signing and notarization details.
 
 </details>
+
+### Windows Trial
+
+Lots of you asked for Windows. Here is a first trial version. It works like the one for the Mac: hold <kbd>Q</kbd>, tap <kbd>Space</kbd>, and talk.
+
+1. Download **[VoiceDive-0.2.0-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.0/VoiceDive-0.2.0-Windows-Setup.exe)**, 194 MB, and open it. No administrator rights needed.
+2. **Windows stops it with "Windows protected your PC". Click "More info", then "Run anyway".** That is because the installer is not signed with a certificate yet.
+3. Connect OpenRouter in the window, and talk.
+
+You need 64-bit Windows 11, or Windows 10 version 2004 or later, and a microphone.
+
+> [!IMPORTANT]
+> Honestly: so far it has only passed on GitHub's cloud machines (Windows Server 2025), with made-up models and a virtual sound card. Ordinary Windows 11 and Windows 10 PCs, real microphones, WeChat and Lark have not been tried, so start in windows that don't matter. A PC with Smart App Control turned on refuses the installer, and antivirus software may object.
+>
+> If you try it, [tell me](https://github.com/KinGao294/voicedive/issues) what goes wrong.
 
 > [!NOTE]
 > VoiceDive is an early release that really moves your mouse, clicks, and types. Try it first in windows that don't matter.
@@ -366,6 +382,7 @@ No hype — it's roughly **60% of the way** to official SkyDive right now:
 Sixty percent is here today. Help us finish the remaining forty:
 
 - [ ] **Apple notarization** (remove the first-launch Gatekeeper prompt)
+- [ ] **A full Windows release** (the [trial](#windows-trial) is out; next come your reports and the fixes)
 - [ ] **Right-click and drag-and-drop actions**
 - [ ] **Higher click precision in OCR-heavy apps (WeChat, Electron)**
 - [ ] **Better background-voice rejection & lower session power draw**

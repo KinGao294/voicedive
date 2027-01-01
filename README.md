@@ -35,6 +35,7 @@
   <a href="#四大核心功能">四大核心功能</a> ·
   <a href="#真实成本一小时约一块五">成本账单</a> ·
   <a href="#3-分钟安装与启动">3 分钟安装</a> ·
+  <a href="#windows-试用版">Windows 试用版</a> ·
   <a href="#个性化配置">语音人设与记忆</a> ·
   <a href="#架构与隐私">架构与隐私</a> ·
   <a href="#常见问题">FAQ</a>
@@ -70,7 +71,7 @@ OpenAI 推出的 [SkyDive](https://openai.com/index/meet-skydive/) 确实惊艳�
 | **跨 AI 协作** | 内置 **26 款 AI Agent 零模型直连转告**（Grok Bot、Codex、Claude、Cursor 等） | 未针对第三方 Agent 链路定制 |
 | **可控与透明度** | **源码完全公开**，支持自换快/慢脑模型、查看实时用量统计与修改安全规则 | 闭源黑盒 |
 | **综合聪明度** | 实话实说，目前综合聪明度大概做到官方六成，剩下的四成欢迎大家一起提 PR 补齐！ | 更强 |
-| **运行平台** | macOS 26+（Apple 芯片） | macOS 26+、Windows |
+| **运行平台** | macOS 26+（Apple 芯片），Windows 有[试用版](#windows-试用版) | macOS 26+、Windows |
 
 <sub>¹ ChatGPT Plus 与 Business Standard 仅提供每周 1 小时的限时试用（截至 2027 年 1 月 2 日）。² 按作者实际连续使用 17 分钟（约 590 次模型调用、148 万 token、实花 $0.057，2026 年 12 月价格）折算，以 OpenRouter 实际账单为准。官方信息核对日期：2026 年 12 月 31 日。</sub>
 
@@ -168,7 +169,7 @@ VoiceDive 采用「**本地零成本通道 + 快脑决策模型 + 慢脑多模�
 
 **按住 <kbd>Q</kbd>，点一下 <kbd>Space</kbd>，说话。** 说完了，喊一句 *「退下」*，或者再按一次 Q + 空格。
 
-> 需要 **Apple 芯片、macOS 26 或更高版本** 的 Mac。以后要更新，把第一步那句话再发一遍。
+> 需要 **Apple 芯片、macOS 26 或更高版本** 的 Mac。以后要更新，把第一步那句话再发一遍。用 Windows 的朋友，直接看下面的 [Windows 试用版](#windows-试用版)。
 
 <details>
 <summary><strong>手边没有 Agent？直接下载安装包</strong></summary>
@@ -200,6 +201,21 @@ open build/VoiceDive.app
 > 本地打包 `.dmg` 可运行 `scripts/package.sh --local`，签名公证详见 [开发文档](docs/development.md#签名和打包)。
 
 </details>
+
+### Windows 试用版
+
+好多人问 Windows 什么时候有。来了，先放一个试用版。用法和 Mac 版一样：按住 <kbd>Q</kbd>，点一下 <kbd>Space</kbd>，开口说话。
+
+1. 下载 **[VoiceDive-0.2.0-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.0/VoiceDive-0.2.0-Windows-Setup.exe)**，194 MB，双击安装，不用管理员权限。
+2. **Windows 会拦一下，弹出「Windows 已保护你的电脑」。点「更多信息」，再点「仍要运行」，就能装了。** 安装包还没有签名证书，所以会这样。
+3. 照着窗口连上 OpenRouter，开口。
+
+需要 64 位的 Windows 11，或者 Windows 10（2004 及以上），电脑得有话筒。
+
+> [!IMPORTANT]
+> 实话实说，它只在 GitHub 的云端机器（Windows Server 2025）上跑通过，用的还是假模型和虚拟声卡。大家手里的 Windows 11 和 Windows 10 电脑、真话筒、微信和飞书都还没试过，先拿无关紧要的窗口练手。开着「智能应用控制」的电脑会直接拒绝安装，杀毒软件也可能报警。
+>
+> 你要是装了，[告诉我](https://github.com/KinGao294/voicedive/issues)它哪儿不对劲，[最想请大家试的五样在这里](https://github.com/KinGao294/voicedive/blob/windows/windows/README.md#请帮忙试试这几样)。
 
 > [!NOTE]
 > VoiceDive 仍处于早期版本，它会真实地移动你的鼠标、打字和点击按钮。初次体验建议先在无关紧要的窗口里试试手。
@@ -381,6 +397,7 @@ defaults write dev.voicedive.app slowModel "模型"
 六成的东西已经放在这儿了，剩下的四成，欢迎大家一起来补完：
 
 - [ ] **苹果公证通过**（正式消除首次打开时的系统拦截提示）
+- [ ] **Windows 正式版**（[试用版](#windows-试用版)已经放出来了，等大家试完、修好）
 - [ ] **右键点击与拖拽操作支持**
 - [ ] **微信 / Electron 等无障碍树缺失应用的点击精准度提升**
 - [ ] **声纹 / 背景人声抗干扰与续航功耗优化**
