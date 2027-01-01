@@ -24,7 +24,7 @@ rules) dotnet test windows/Tests/Tests.csproj --logger "console;verbosity=minima
 desktop)
     ps "(Get-CimInstance Win32_OperatingSystem).Caption; Add-Type -AssemblyName System.Windows.Forms; [string][Windows.Forms.Screen]::PrimaryScreen.Bounds;"
     model; app "测试 app" true; voices; bench/Bench.exe hear model voices/en/*.wav voices/zh/*.wav; bad=0
-    echo "== first steps"; bench/Bench.exe setup "测试 app/VoiceDive.exe" out/setup || bad=1; cmdkey //delete:"VoiceDive OpenRouter" || true
+    echo "== first steps"; bench/Bench.exe setup "测试 app/VoiceDive.exe" out/setup || bad=1; ps "cmdkey '/delete:VoiceDive OpenRouter'"
     for l in en zh; do echo "== $l"; bench/Bench.exe drive "测试 app/VoiceDive.exe" voices/$l out/$l $l || bad=1; done
     echo "== en, on a sharp screen"; bench/Bench.exe display 1920 1080 150; bench/Bench.exe drive "测试 app/VoiceDive.exe" voices/en out/sharp en || bad=1; exit $bad ;;
 sound)   # a cable from the speaker to the microphone: the app hears the recordings, and also its own voice, through the real sound system

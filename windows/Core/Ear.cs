@@ -70,7 +70,7 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
 {
     public readonly record struct Heard(string Text, double ChangedAt, double VoiceAt, bool Settled);
     const int Rate = 16000; const double Cut = 0.18;
-    readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud; int age; double since; readonly Queue<(double At, bool Voice)> lately = new();
+    readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud, quiet; int age; double since; readonly Queue<(double At, bool Voice)> lately = new();
     readonly record struct Frame(float[] Sound, bool Voice, bool Cut, int Age);
     Channel<Frame>? queue; volatile string[] expected = [];
     public bool Running { get; private set; }
@@ -122,10 +122,10 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
             floor = rms < floor ? floor * 0.9f + rms * 0.1f : floor * 0.9998f + rms * 0.0002f;   // slow, so long speech does not raise its own bar
             peak = Math.Max(peak, rms); var bar = Math.Clamp((20 * MathF.Log10(Math.Max(rms, 1e-6f)) + 52) / 34, 0, 1);   // quiet room to clear speech
             loud += (bar - loud) * (bar > loud ? 0.6f : 0.18f);
-            var voice = rms > Math.Max(0.0015f, floor * 3); if (voice) voiceAt = now; lately.Enqueue((now, voice)); while (lately.Count > 1500) lately.Dequeue();
+            var voice = rms > Math.Max(0.0015f, floor * 3); if (voice) voiceAt = now; quiet = voice ? 0 : quiet + (float)s.Length / Rate; lately.Enqueue((now, voice)); while (lately.Count > 1500) lately.Dequeue();
             // Words can arrive from speech too quiet for the level check; then their arrival marks the voice.
             var last = partial.Length > 0 && changedAt > voiceAt + 1 ? changedAt : voiceAt;
-            var cut = last > cutFor && now - last > Cut; if (cut) cutFor = last;
+            var cut = last > cutFor && now - last > Cut && quiet > Cut; if (cut) cutFor = last;   // a busy PC hands the sound over late: then only the clock sees a pause
             f = new(s, voice, cut, age);
         }
         q.Writer.TryWrite(f);

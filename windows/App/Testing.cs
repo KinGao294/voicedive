@@ -21,4 +21,14 @@ sealed class Recordings(string folder) : IMicrophone
     }
     public void Stop() => turn++;
 }
+/// <summary>Also keeps what the microphone heard, to listen to it when a test went wrong.</summary>
+sealed class Keeping(IMicrophone of, string file) : IMicrophone
+{
+    public void Start(Action<float[]> frame)
+    {
+        var o = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read); var last = Clock.Now;
+        of.Start(s => { var b = new byte[s.Length * 2]; for (int i = 0; i < s.Length; i++) BitConverter.TryWriteBytes(b.AsSpan(i * 2), (short)Math.Clamp(s[i] * 32767, -32768, 32767)); o.Write(b); var now = Clock.Now; if (now - last > 0.15) Log.Note($"test: {(now - last) * 1000:0} ms without sound"); last = now; frame(s); });
+    }
+    public void Stop() => of.Stop();
+}
 #endif
