@@ -6,13 +6,15 @@ using VoiceDive;
 //   hear [-q <decibels>] <model folder> <wav>...     plays recordings through the recogniser in real time and tells when the words arrived
 //   rehearse [-en] <sentence>...                     runs sentences against a made-up screen with the real models; the key comes on the standard input
 //   drive <app> <recordings> <pictures> [zh]         speaks to the app on a real Windows desktop and checks what it does, with made-up models
+//   welcome <app> <pictures>                         opens the app for the first time and takes pictures of its first pages
 switch (args.FirstOrDefault())
 {
     case "vocabulary": Recogniser.WriteVocabulary(args[1]); return 0;
     case "hear": return await Hear.Run([.. args.Skip(1)]);
     case "rehearse": var en = args.ElementAtOrDefault(1) == "-en"; Lang.Current = en ? Tongue.En : Tongue.Zh; return Rehearse.Run(args[(en ? 2 : 1)..], Console.ReadLine());
+    case "welcome": return await Drive.Welcome(args[1], args[2]);
     case "drive": return await Drive.Run([.. args.Skip(1)]);
-    default: Console.Error.WriteLine("vocabulary | hear | rehearse | drive"); return 2;
+    default: Console.Error.WriteLine("vocabulary | hear | rehearse | drive | welcome"); return 2;
 }
 
 /// <summary>A recording in place of a microphone: 16 kHz mono, 20 ms at a time, in real time.</summary>
@@ -49,7 +51,7 @@ static class Hear
         // Several at once, or an hour of recordings would take an hour.
         await Parallel.ForEachAsync(a[1..], new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (f, ct) =>
         {
-            var mic = new Recording(f, quieter); var ear = new Ear(mic, () => m) { Expected = [.. Relay.Agents.Select(x => x.Name), "YouTube", "B站", "飞书", "往下滑", "抢红包"] }; await ear.Start(ct);
+            var mic = new Recording(f, quieter); var ear = new Ear(mic, () => m) { Expected = [.. Relay.Agents.Select(x => x.Name), "YouTube", "B站", "飞书", "往下滑", "抢红包", "Rtools45 Bash"] }; await ear.Start(ct);
             var t0 = Clock.Now; var ends = new Endpointer(); double? over = null; string text = "";
             while (Clock.Now - t0 < mic.Seconds + 0.2) { var h = ear.Now; if (over == null && h.Text.Length > 0) { var now = Clock.Now; var quiet = now - h.VoiceAt; if (ends.Judge(h.Text, now - h.ChangedAt + (h.Settled && quiet > 0.15 ? 0.12 : 0), quiet, finished: 0.95) == Endpointer.Verdict.Commit) { over = quiet; text = h.Text; } } await Task.Delay(15, ct); }
             var e = ear.Now; ear.Stop(); lock (lags) { secs += mic.Seconds; if (e.Text.Length > 0) lags.Add((e.ChangedAt - e.VoiceAt) * 1000); Console.WriteLine($"{Path.GetFileNameWithoutExtension(f)}|{e.Text}|{(e.ChangedAt - e.VoiceAt) * 1000:0} ms|{(over is { } o ? $"{o:0.00} s" : "-")}{(text == e.Text ? "" : "|taken early: " + text)}"); }

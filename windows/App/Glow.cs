@@ -8,13 +8,14 @@ namespace VoiceDive;
 /// </summary>
 sealed unsafe class Glow
 {
-    const double Depth = 58, Most = 1, Least = 0.78; readonly Func<WindowInfo?> front; readonly Action<bool> lit; readonly nint handle; readonly DispatcherTimer timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+    const double Depth = 58, Most = 1, Least = 0.78; readonly Func<WindowInfo?> front; readonly Func<nint> above; readonly Action<bool> lit; readonly nint handle; readonly DispatcherTimer timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
     bool wanted; double since, strength, looked, until; (int X, int Y, int W, int H, int R) shape; int painting; byte shown;
 
+    /// <param name="above">The small window, which the light never covers.</param>
     /// <param name="lit">Told when the light goes on and off.</param>
-    public Glow(Func<WindowInfo?> front, Action<bool> lit)
+    public Glow(Func<WindowInfo?> front, Func<nint> above, Action<bool> lit)
     {
-        this.front = front; this.lit = lit; timer.Tick += (_, _) => Step();
+        this.front = front; this.above = above; this.lit = lit; timer.Tick += (_, _) => Step();
         handle = Native.CreateWindowEx(0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000, "Static", null, 0x80000000, 0, 0, 1, 1, 0, 0, 0, 0);   // layered, lets clicks through, on top, not in the task list, never active
     }
     public void Show() { if (!wanted) { wanted = true; since = Clock.Now; } until = double.MaxValue; if (!timer.IsEnabled) { looked = 0; lit(true); timer.Start(); } }
@@ -34,7 +35,7 @@ sealed unsafe class Glow
         if (front() is not { } w || painting > 0) return;
         var all = new Rect(Native.GetSystemMetrics(76), Native.GetSystemMetrics(77), Native.GetSystemMetrics(78), Native.GetSystemMetrics(79)); var f = w.Frame.And(all); if (f.Empty) return;
         var s = Native.Scale(w.Handle); var r = Native.IsZoomed(w.Handle) || Environment.OSVersion.Version.Build < 22000 ? 0 : (int)(8 * s); var n = ((int)f.X, (int)f.Y, (int)f.W, (int)f.H, r); if (n == shape) return;
-        if (n.Item3 == shape.W && n.Item4 == shape.H && r == shape.R) { shape = n; Native.SetWindowPos(handle, -1, n.Item1, n.Item2, 0, 0, 0x0001 | 0x0010); return; }
+        if (n.Item3 == shape.W && n.Item4 == shape.H && r == shape.R) { shape = n; Native.SetWindowPos(handle, above(), n.Item1, n.Item2, 0, 0, 0x0001 | 0x0010); return; }
         painting++; var ui = Dispatcher.CurrentDispatcher;
         Task.Run(() => Paint(n.Item3, n.Item4, r, s)).ContinueWith(t => ui.BeginInvoke(() => { painting--; if (t.IsCompletedSuccessfully && timer.IsEnabled) { Put(t.Result, n); shape = n; } }));
     }
@@ -45,7 +46,7 @@ sealed unsafe class Glow
         {
             fixed (uint* q = px) Buffer.MemoryCopy(q, (void*)p, px.LongLength * 4, px.LongLength * 4); var old = Native.SelectObject(dc, map);
             var at = new Native.POINT { X = n.X, Y = n.Y }; var size = new Native.SIZE { W = n.W, H = n.H }; var from = default(Native.POINT); var b = new Native.BLEND { Alpha = shown, Format = 1 };
-            Native.UpdateLayeredWindow(handle, screen, &at, &size, dc, &from, 0, &b, 2); Native.SelectObject(dc, old); Native.DeleteObject(map); Native.SetWindowPos(handle, -1, n.X, n.Y, n.W, n.H, 0x0010 | 0x0040);
+            Native.UpdateLayeredWindow(handle, screen, &at, &size, dc, &from, 0, &b, 2); Native.SelectObject(dc, old); Native.DeleteObject(map); Native.SetWindowPos(handle, above(), n.X, n.Y, n.W, n.H, 0x0010 | 0x0040);
         }
         Native.DeleteDC(dc); Native.ReleaseDC(0, screen);
     }

@@ -146,7 +146,7 @@ sealed class Sight(PC pc) : IEyes
     {
         [50000] = "按钮", [50031] = "按钮", [50035] = "按钮", [50005] = "链接", [50004] = "输入框", [50030] = "输入框", [50002] = "开关", [50013] = "选项", [50007] = "选项", [50024] = "选项", [50029] = "选项", [50003] = "下拉菜单", [50011] = "菜单项", [50019] = "标签", [50015] = "滑块", [50020] = "文字", [50006] = "图片",
     };
-    const int Frame = 30001, Type = 30003, Name = 30005, Enabled = 30010, AutomationId = 30011, ClassName = 30012, Help = 30013, Password = 30019, Offscreen = 30022, HasText = 30040, HasValue = 30043, ValueOf = 30045, ReadOnly = 30046, CanScroll = 30058, Toggled = 30086, HasToggle = 30041;
+    const int Frame = 30001, Process = 30002, Type = 30003, Name = 30005, Enabled = 30010, AutomationId = 30011, ClassName = 30012, Help = 30013, Password = 30019, Offscreen = 30022, HasText = 30040, HasValue = 30043, ValueOf = 30045, ReadOnly = 30046, CanScroll = 30058, Toggled = 30086, HasToggle = 30041;
     static IUIAutomationCacheRequest Wanted(params int[] l) { var q = uia.Value.CreateCacheRequest(); foreach (var p in l) q.AddProperty(p); q.AutomationElementMode = AutomationElementMode.AutomationElementMode_Full; return q; }
     static readonly Lazy<(IUIAutomationCacheRequest Cache, IUIAutomationCondition Kinds, IUIAutomationCondition Visible)> ask = new(() =>
     {
@@ -204,7 +204,7 @@ sealed class Sight(PC pc) : IEyes
 
     // MARK: the cursor
 
-    static readonly Lazy<IUIAutomationCacheRequest> cursor = new(() => { var q = Wanted(Frame, Type, Name, ClassName, Password, HasValue, ReadOnly, HasText); q.AddPattern(10014); q.AddPattern(10002); return q; });
+    static readonly Lazy<IUIAutomationCacheRequest> cursor = new(() => { var q = Wanted(Frame, Process, Type, Name, ClassName, Password, HasValue, ReadOnly, HasText); q.AddPattern(10014); q.AddPattern(10002); return q; });
     public Task<Focus> Focus() => Within(0.5, Cursored, new Focus());
     static Focus Cursored()
     {
@@ -228,7 +228,7 @@ sealed class Sight(PC pc) : IEyes
     /// <summary>An app that does not answer must not hold up everything else.</summary>
     static async Task<T> Within<T>(double seconds, Func<T> f, T or)
     {
-        var t = Task.Run(() => { try { return f(); } catch (Exception e) when (e is COMException or InvalidOperationException or TimeoutException or InvalidCastException or UnauthorizedAccessException or NullReferenceException) { return or; } });
+        var t = Task.Run(() => { try { return f(); } catch (Exception e) when (e is COMException or InvalidOperationException or TimeoutException or InvalidCastException or UnauthorizedAccessException or NullReferenceException or ArgumentException) { Log.Note("looking: " + e.GetType().Name); return or; } });
         return await Task.WhenAny(t, Task.Delay(TimeSpan.FromSeconds(seconds))) == t ? await t : or;
     }
 

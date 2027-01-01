@@ -10,7 +10,7 @@ namespace VoiceDive;
 /// <summary>The speech model. It runs on this PC and is kept in memory once it is loaded, which takes about a second.</summary>
 public sealed class Recogniser
 {
-    readonly OnlineRecognizer r; readonly IntPtr handle;
+    readonly OnlineRecognizer r; readonly IntPtr handle; readonly HashSet<string> pieces;
     [DllImport("sherpa-onnx-c-api", EntryPoint = "SherpaOnnxCreateOnlineStreamWithHotwords", CallingConvention = CallingConvention.Cdecl)] static extern IntPtr WithWords(IntPtr recogniser, byte[] words);
     static readonly Lock loading = new(); static Recogniser? shared;
     /// <summary>Loads the model in this folder, once.</summary>
@@ -29,7 +29,16 @@ public sealed class Recogniser
         var was = Directory.GetCurrentDirectory(); Directory.SetCurrentDirectory(folder);
         try { r = new(k); } finally { Directory.SetCurrentDirectory(was); }
         handle = typeof(OnlineRecognizer).GetFields(BindingFlags.NonPublic | BindingFlags.Instance).Select(f => f.GetValue(r)).OfType<HandleRef>().FirstOrDefault().Handle;
+        pieces = [.. File.ReadLines(Path.Combine(folder, "bpe.vocab")).Select(l => l.Split('\t')[0])];
         Log.Note($"speech model loaded in {(Clock.Now - c) * 1000:0} ms");
+    }
+    /// <summary>These words in the form the engine takes. One word with a letter the model does not know, such as a digit, would make it throw away the whole list, so those are left out.</summary>
+    public byte[]? Pack(IEnumerable<string> words)
+    {
+        bool Known(char c) => c is ' ' || (char.IsLetter(c) || c is '-' or '\'') && pieces.Contains(c > 0x2E80 ? "▁" + c : c.ToString());
+        // The model knows every Chinese character as a word of its own.
+        var s = string.Join("/", words.Where(w => w.Length is > 1 and < 24 && w.All(Known) && w.Any(char.IsLetter)).Distinct().Take(120).Select(w => string.Join(' ', string.Concat(w.Select(c => c > 0x2E80 ? $" {c} " : c.ToString())).Split(' ', StringSplitOptions.RemoveEmptyEntries))));
+        return s.Length == 0 ? null : [.. Encoding.UTF8.GetBytes(s), 0];
     }
     /// <summary>A new piece of speech, in which these words are more likely than others.</summary>
     public OnlineStream Listen(byte[]? words)
@@ -63,19 +72,14 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
     const int Rate = 16000; const double Cut = 0.18;
     readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud; int age;
     readonly record struct Frame(float[] Sound, bool Voice, bool Cut, int Age);
-    Channel<Frame>? queue; byte[]? words; string[] expected = [];
+    Channel<Frame>? queue; volatile string[] expected = [];
     public bool Running { get; private set; }
     public volatile bool Muted;
     /// <summary>The user's own words, which the recogniser should expect.</summary>
     public IReadOnlyList<string> Expected
     {
         get => expected;
-        set
-        {
-            expected = [.. value]; var all = expected.Where(w => w.Length is > 1 and < 24 && w.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-')).Distinct().Take(120);
-            // The model knows every Chinese character as a word of its own.
-            var s = string.Join("/", all.Select(w => string.Join(' ', string.Concat(w.Select(c => c > 0x2E80 ? $" {c} " : c.ToString())).Split(' ', StringSplitOptions.RemoveEmptyEntries)))); words = s.Length == 0 ? null : [.. Encoding.UTF8.GetBytes(s), 0];
-        }
+        set => expected = [.. value];
     }
 
     public Heard Now { get { lock (gate) return new(Punctuation.Tidy(Punctuation.Spoken(Punctuation.Join(finals, partial)).TrimStart([.. "，。！？、,.!?;；：: "])), changedAt, voiceAt, partial.Length == 0 && finals.Length > 0); } }
@@ -126,7 +130,7 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
     /// <summary>Feeds the model. It rests while nobody speaks, and every piece begins with the sound from just before the voice, so that no first syllable is lost.</summary>
     void Work(Recogniser m, ChannelReader<Frame> q)
     {
-        OnlineStream? s = null; var before = new Queue<float[]>(); int mine = 0; bool spoken = false;
+        OnlineStream? s = null; var before = new Queue<float[]>(); int mine = 0; bool spoken = false; string[]? packed = null; byte[]? words = null;
         try
         {
             while (q.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
@@ -134,7 +138,7 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
                 {
                     if (f.Age != mine) { mine = f.Age; s?.Dispose(); s = null; }
                     before.Enqueue(f.Sound); while (before.Count > (spoken ? 9 : 20)) before.Dequeue();   // behind a piece that was just finished only its silence is left to give
-                    if (s == null) { if (!f.Voice) { if (f.Cut) Take("", true, mine); continue; } s = m.Listen(words); foreach (var b in before) s.AcceptWaveform(Rate, b); spoken = true; }
+                    if (s == null) { if (!f.Voice) { if (f.Cut) Take("", true, mine); continue; } if (packed != expected) words = m.Pack(packed = expected); s = m.Listen(words); foreach (var b in before) s.AcceptWaveform(Rate, b); spoken = true; }
                     else s.AcceptWaveform(Rate, f.Sound);
                     if (!f.Cut) { Take(m.Read(s), false, mine); continue; }
                     s.AcceptWaveform(Rate, new float[Rate * 8 / 10]); s.InputFinished(); Take(m.Read(s), true, mine); s.Dispose(); s = null;

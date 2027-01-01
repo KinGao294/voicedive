@@ -48,7 +48,7 @@ sealed class Program : Application
         link = new(brain, pc.Keys, u => { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u) { UseShellExecute = true }); });
         pc.Reindexed = () => Dispatcher.BeginInvoke(agent.Reindexed); pc.Index();
 
-        panel = new(agent, settings, Toggle, OpenSetup); glow = new(pc.Sight.Front, yes => pc.Sight.Lit = yes); pc.Sight.Own = () => panel.Own;
+        panel = new(agent, settings, Toggle, OpenSetup); glow = new(pc.Sight.Front, () => panel.IsVisible ? panel.Handle : -1, yes => pc.Sight.Lit = yes); pc.Sight.Own = () => panel.Own;
         agent.Changed = () => { if (pending) return; pending = true; Dispatcher.BeginInvoke(Refresh, DispatcherPriority.Render); };
         keyboard = new(() => Dispatcher.BeginInvoke(Toggle), escape => { if (on) Dispatcher.BeginInvoke(() => agent.Touched(escape)); });
         tray = new() { Text = "VoiceDive", Visible = true }; tray.MouseClick += (_, x) => { if (x.Button == Forms.MouseButtons.Left) Reopen(); }; var menu = new Forms.ContextMenuStrip(); menu.Opening += (_, x) => { Fill(menu); x.Cancel = false; }; menu.Items.Add("…"); tray.ContextMenuStrip = menu; Badge();

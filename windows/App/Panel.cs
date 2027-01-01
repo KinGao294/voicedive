@@ -32,6 +32,7 @@ sealed class Panel : Window
         SourceInitialized += (_, _) => { handle = new WindowInteropHelper(this).Handle; Quiet(true); HwndSource.FromHwnd(handle)!.AddHook(Hear); };
         Build(); Refresh();
     }
+    public nint Handle => handle;
     /// <summary>Where it can be seen, on the screen, in real pixels.</summary>
     public Rect Own { get { lock (sea) return own; } }
     nint Hear(nint h, int m, nint w, nint l, ref bool done)

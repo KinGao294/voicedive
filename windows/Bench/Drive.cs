@@ -13,6 +13,9 @@ static partial class Drive
     [LibraryImport("user32", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindowEx(nint parent, nint after, string? cls, string? title);
     [LibraryImport("user32")] private static partial void keybd_event(byte key, byte scan, uint flags, nuint extra);
     [LibraryImport("user32")] private static partial int GetSystemMetrics(int i);
+    [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetForegroundWindow(nint w);
+    [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindow(nint w, int how);
+    [LibraryImport("winmm", EntryPoint = "PlaySoundW", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PlaySound(string file, nint module, uint flags);
     static unsafe string Title(nint w) { var b = stackalloc char[300]; return new(b, 0, GetWindowText(w, b, 300)); }
     static unsafe string Class(nint w) { var b = stackalloc char[200]; return new(b, 0, GetClassName(w, b, 200)); }
     static unsafe string Inside(nint w) { var c = nint.Zero; while ((c = FindWindowEx(w, c, null, null)) != 0) { if (Class(c) is "Edit" or "RichEditD2DPT") { var b = new char[60_000]; fixed (char* p = b) { var n = (int)SendMessage(c, 0x0D, b.Length, p); return new(b, 0, n); } } if (Inside(c) is { Length: > 0 } s) return s; } return ""; }
@@ -20,6 +23,12 @@ static partial class Drive
     static string home = "", shots = ""; static int bad, number;
     static string LogText() { try { using var f = new FileStream(Path.Combine(home, "VoiceDive.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var r = new StreamReader(f); return r.ReadToEnd(); } catch (IOException) { return ""; } }
     static async Task<bool> Until(double seconds, Func<bool> f) { var end = Clock.Now + seconds; while (Clock.Now < end) { if (f()) return true; await Task.Delay(30); } return f(); }
+    static bool Front(string title)
+    {
+        if (Title(GetForegroundWindow()).StartsWith(title, StringComparison.Ordinal)) return true;
+        nint w = 0; while ((w = FindWindowEx(0, w, null, null)) != 0) if (Title(w).StartsWith(title, StringComparison.Ordinal)) { keybd_event(0x12, 0, 0, 0); SetForegroundWindow(w); keybd_event(0x12, 0, 2, 0); }   // only who has just had a key pressed may change the front window
+        return false;
+    }
     static void Shot(string name)
     {
         var file = Path.Combine(shots, $"{++number:00}-{name}.png"); var s = $"Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap {GetSystemMetrics(0)},{GetSystemMetrics(1)}; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save('{file}')";
@@ -27,23 +36,34 @@ static partial class Drive
     }
     static void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what}"); if (!ok) bad++; }
 
-    /// <param name="a">the app, a folder with recordings, a folder for pictures and logs, and the language</param>
+    /// <summary>The first steps of somebody who has just installed the app, page by page, without signing in.</summary>
+    public static async Task<int> Welcome(string app, string pictures)
+    {
+        shots = Path.GetFullPath(pictures); var p = Process.Start(new ProcessStartInfo(Path.GetFullPath(app)) { UseShellExecute = false })!; home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoiceDive");
+        void Tap(byte k) { keybd_event(k, 0, 0, 0); keybd_event(k, 0, 2, 0); }
+        var c = Clock.Now; Check(await Until(25, () => Title(GetForegroundWindow()) == "VoiceDive"), $"the welcome window opens, after {Clock.Now - c:0.0} s"); await Task.Delay(1500); Shot("welcome"); Tap(0x0D); await Task.Delay(1500); Shot("model");
+        Check(!p.HasExited, "the app is still running"); Check(!LogText().Contains("fatal") && !LogText().Contains("error:"), "no errors in the log");
+        Console.WriteLine(LogText()); if (!p.HasExited) p.Kill(); return bad == 0 ? 0 : 1;
+    }
+
+    /// <param name="a">the app, a folder with recordings, a folder for pictures and logs, the language, and "aloud" to play the recordings through the speaker, for a PC whose microphone hears its speaker</param>
     public static async Task<int> Run(string[] a)
     {
-        var (app, voices, zh) = (Path.GetFullPath(a[0]), a[1], a.ElementAtOrDefault(3) == "zh"); shots = Path.GetFullPath(a[2]); Directory.CreateDirectory(shots); home = Path.Combine(shots, zh ? "资料夹 home" : "home"); var say = Path.Combine(home, "say"); Directory.CreateDirectory(say);
+        var (app, voices, zh) = (Path.GetFullPath(a[0]), a[1], a.ElementAtOrDefault(3) == "zh"); var aloud = a.ElementAtOrDefault(4) == "aloud"; shots = Path.GetFullPath(a[2]); Directory.CreateDirectory(shots); home = Path.Combine(shots, zh ? "资料夹 home" : "home"); var say = Path.Combine(home, "say"); Directory.CreateDirectory(say);
         File.WriteAllText(Path.Combine(home, "settings.json"), $"{{\"setupDone\": true, \"lang\": \"{(zh ? "zh" : "en")}\"}}"); using var mock = new Mock();
-        var s = new ProcessStartInfo(app) { UseShellExecute = false }; foreach (var (k, v) in new[] { ("VOICEDIVE_HOME", home), ("VOICEDIVE_API", mock.At), ("VOICEDIVE_KEY", "sk-made-up"), ("VOICEDIVE_SAY", say) }) s.Environment[k] = v;
+        var s = new ProcessStartInfo(app) { UseShellExecute = false }; foreach (var (k, v) in new[] { ("VOICEDIVE_HOME", home), ("VOICEDIVE_API", mock.At), ("VOICEDIVE_KEY", "sk-made-up"), ("VOICEDIVE_SAY", aloud ? "" : say) }) s.Environment[k] = v;
         using var p = Process.Start(s)!; int from = 0;
-        void Speak(string name) { from = LogText().Length; File.Copy(Path.Combine(voices, name + ".wav"), Path.Combine(say, name + ".tmp")); File.Move(Path.Combine(say, name + ".tmp"), Path.Combine(say, name + ".wav")); }
+        void Speak(string name) { from = LogText().Length; if (aloud) { PlaySound(Path.Combine(voices, name + ".wav"), 0, 0x20001); return; } File.Copy(Path.Combine(voices, name + ".wav"), Path.Combine(say, name + ".tmp")); File.Move(Path.Combine(say, name + ".tmp"), Path.Combine(say, name + ".wav")); }
         bool Logged(string x) => LogText() is var t && t.Length > from && t.IndexOf(x, from, StringComparison.Ordinal) >= 0;
         try
         {
+            if (Process.GetProcessesByName("WindowsTerminal").FirstOrDefault(t => t.MainWindowHandle != 0) is { } console) ShowWindow(console.MainWindowHandle, 6);   // the machine's own log is in the way
             Check(await Until(25, () => LogText().Contains("mic on")), "the app starts, loads the speech model and listens"); await Task.Delay(1500); Shot("listening");
             Speak("open-notepad"); var opened = await Until(14, () => Class(GetForegroundWindow()) == "Notepad"); Check(opened, $"“open Notepad” brings Notepad to the front (now: {Title(GetForegroundWindow())})"); Shot("notepad"); await Task.Delay(2500);
             Speak("write"); var pad = GetForegroundWindow(); var typed = await Until(14, () => Inside(pad).Contains(zh ? "牛奶" : "milk", StringComparison.OrdinalIgnoreCase)); Check(typed, $"“write …” types into it: “{Inside(pad)}”"); Shot("written"); await Until(5, () => Logged("reply starts")); await Task.Delay(2500);
 
             var text = Path.Combine(home, "long.txt"); File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => $"Line {i} of a long text to scroll through")); using (Process.Start(new ProcessStartInfo("notepad.exe", [text]) { UseShellExecute = false })) { }
-            await Until(8, () => Title(GetForegroundWindow()).StartsWith("long", StringComparison.Ordinal)); await Task.Delay(1500); Speak("scroll-down"); Check(await Until(12, () => Logged("scrolled at place")), "“scroll down” moves the text"); Shot("scrolled"); await Task.Delay(1500);
+            await Until(8, () => Front("long")); await Task.Delay(1500); Speak("scroll-down"); Check(await Until(12, () => Logged("scrolled at place")), "“scroll down” moves the text"); Shot("scrolled"); await Task.Delay(1500);
             Speak("question"); Check(await Until(14, () => mock.Asked.Any(x => x.Path == "chat/completions" && x.Body.Contains("long")) && Logged("slow brain first token")), "a question reaches the slow brain, with the window that is in front"); await Task.Delay(700); Shot("answer"); await Task.Delay(2500);
 
             void Key(byte k, bool up) => keybd_event(k, 0, up ? 2u : 0, 0);
