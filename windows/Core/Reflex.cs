@@ -171,24 +171,73 @@ public static class Reflex
     }
 }
 
-/// <summary>Tells the app's own voice, picked up by the microphone, from the user's.</summary>
+/// <summary>Takes the app's own voice out of what the microphone heard, for PCs where it comes back from the speaker. What is left is what the person said.</summary>
 public static class Echo
 {
-    public static bool Matches(string heard, string said)
+    /// <param name="Going">Still being said, so only its beginning can have been heard yet, and only as the last thing.</param>
+    /// <param name="Cut">Stopped before its end.</param>
+    /// <param name="Late">Its beginning was heard earlier and is not in the text any more.</param>
+    public readonly record struct Said(string Text, bool Going = false, bool Cut = false, bool Late = false);
+    readonly record struct Token(string Key, int Start, int End);
+
+    /// <summary>Words, or the sounds of single Chinese characters.</summary>
+    static List<Token> Tokens(string s)
     {
-        string h = Reflex.Normalize(heard), r = Reflex.Normalize(said);
-        if (r.Length == 0) return false;
-        if (h.Length == 0) return true;
-        if (heard.IsEastAsian() || said.IsEastAsian())
+        var l = new List<Token>(); var sounds = Notebook.Sounds(s);
+        for (int i = 0; i < s.Length; i++)
         {
-            if (r.Contains(h, StringComparison.Ordinal)) return true;
-            var a = Candidates.Bigrams(h); var b = Candidates.Bigrams(r);
-            return a.Count(b.Contains) / (double)Math.Max(1, a.Count) > 0.5;
+            if (s[i] > 0x2E80) { if (char.IsLetter(s[i])) l.Add(new(sounds[i], i, i + 1)); continue; }
+            if (!char.IsLetterOrDigit(s[i])) continue;
+            int j = i; while (j < s.Length && s[j] <= 0x2E80 && (char.IsLetterOrDigit(s[j]) || s[j] is '\'' or '’')) j++; l.Add(new(s[i..j].Low().Replace("’", "'"), i, j)); i = j - 1;
         }
-        // English words share too many letter pairs for that, so whole words are compared. A short answer such as "yes" is never taken for an echo.
-        var x = Reflex.Words(heard.Low()); var y = Reflex.Words(said.Low()).ToHashSet();
-        if (x.Length < 3 && Reflex.Match(heard) != null) return false;
-        return x.Count(y.Contains) / (double)Math.Max(1, x.Length) >= 0.75;
+        return l;
+    }
+    public static int Count(string s) => Tokens(s).Count;
+    static int Distance(string a, string b)
+    {
+        var d = new int[b.Length + 1]; for (int j = 0; j <= b.Length; j++) d[j] = j;
+        for (int i = 1; i <= a.Length; i++) { var corner = d[0]; d[0] = i; for (int j = 1; j <= b.Length; j++) { var up = d[j]; d[j] = Math.Min(Math.Min(d[j], d[j - 1]) + 1, corner + (a[i - 1] == b[j - 1] ? 0 : 1)); corner = up; } }
+        return d[b.Length];
+    }
+    static bool Same(string a, string b) => a == b || a.Length > 3 && b.Length > 3 && Distance(a, b) <= Math.Max(a.Length, b.Length) / 4;
+
+    public static string Strip(string heard, IEnumerable<Said> said)
+    {
+        var h = Tokens(heard); var gone = false;
+        foreach (var u in said)
+        {
+            var s = Tokens(u.Text); if (s.Count == 0 || h.Count == 0) continue;
+            if (Find(h, s, u) is not { } f) continue;
+            // The end of what was said may have been heard as some other word: "a stand-in" as "a standian".
+            var tail = string.Concat(s.Skip(f.To).Select(t => t.Key)); int more = 0;
+            if (tail.Length > 2) for (int n = 1; n <= 3 && f.Start + f.Length + n <= h.Count; n++) { var t = string.Concat(h.Skip(f.Start + f.Length).Take(n).Select(x => x.Key)); if (Distance(t, tail) <= Math.Max(t.Length, tail.Length) * 0.4) more = n; }
+            if (tail.Length == 2 && f.To == s.Count - 1 && f.Start + f.Length < h.Count && h[f.Start + f.Length] is var x0 && x0.Key.Length == 2 && x0.Key[0] == tail[0] && heard[x0.Start] > 0x2E80) more = 1;   // 了 heard as 啦
+            h.RemoveRange(f.Start, f.Length + more); gone = true;
+        }
+        if (!gone) return heard; if (h.Count == 0) return "";
+        var o = new System.Text.StringBuilder(); int at = -1;   // the words that are left, with the marks that follow them
+        foreach (var t in h) { if (at >= 0 && heard[at..t.Start].Any(char.IsLetterOrDigit)) { var c = o.ToString().TrimEnd(); o.Clear().Append(c).Append(c[^1] > 0x2E80 || heard[t.Start] > 0x2E80 ? "" : " "); } else if (at >= 0) o.Append(heard, at, t.Start - at); o.Append(heard, t.Start, t.End - t.Start); at = t.End; }
+        if (!heard[at..].Any(char.IsLetterOrDigit)) o.Append(heard, at, heard.Length - at); return o.ToString().Trim();
+    }
+    /// <summary>Where the sentence was heard, if it was: the stretch of both that is most alike, as long as it is long enough and begins where the sentence begins.</summary>
+    static (int Start, int Length, int To)? Find(List<Token> h, List<Token> s, Said u)
+    {
+        bool Like(int i, int j) => Same(h[i - 1].Key, s[j - 1].Key) || u.Going && i == h.Count && s[j - 1].Key.StartsWith(h[i - 1].Key, StringComparison.Ordinal);   // the last word may be half said
+        var d = new int[h.Count + 1, s.Count + 1]; int best = 0, bi = 0, bj = 0;
+        for (int i = 1; i <= h.Count; i++)
+            for (int j = 1; j <= s.Count; j++)
+            {
+                d[i, j] = Math.Max(0, Math.Max(d[i - 1, j - 1] + (Like(i, j) ? 2 : -1), Math.Max(d[i - 1, j], d[i, j - 1]) - 1));
+                if (d[i, j] > best || d[i, j] == best && best > 0 && j > bj && bi < i && Like(i, j)) (best, bi, bj) = (d[i, j], i, j);
+            }
+        if (best == 0) return null;
+        int a = bi, b = bj, same = 0;
+        while (a > 0 && b > 0 && d[a, b] > 0) { var m = Like(a, b); if (d[a, b] == d[a - 1, b - 1] + (m ? 2 : -1)) { if (m) same++; a--; b--; } else if (d[a, b] == d[a - 1, b] - 1) a--; else b--; }
+        int inHeard = bi - a, inSaid = bj - b, n = s.Count; var atEnd = bi == h.Count;
+        if (same < 0.6 * Math.Max(inHeard, inSaid)) return null;
+        var part = u.Late && same >= 3 || u.Cut && b == 0 && same >= 2 || u.Going && (atEnd && (b == 0 || u.Late) || b == 0 && same >= 3); if (part) return (a, inHeard, bj);
+        if (b > Math.Max(0, n / 4)) return null;   // it is heard from its beginning, or somebody else is saying those words
+        return n <= 3 ? same == n ? (a, inHeard, bj) : null : same >= 0.6 * n ? (a, inHeard, bj) : null;
     }
 }
 

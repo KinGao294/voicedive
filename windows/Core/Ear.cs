@@ -70,7 +70,7 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
 {
     public readonly record struct Heard(string Text, double ChangedAt, double VoiceAt, bool Settled);
     const int Rate = 16000; const double Cut = 0.18;
-    readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud; int age;
+    readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud; int age; double since; readonly Queue<(double At, bool Voice)> lately = new();
     readonly record struct Frame(float[] Sound, bool Voice, bool Cut, int Age);
     Channel<Frame>? queue; volatile string[] expected = [];
     public bool Running { get; private set; }
@@ -87,14 +87,18 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
     public float Loud { get { lock (gate) return Running && !Muted ? loud : 0; } }
     /// <summary>Loudest input since the last utterance and the noise floor, for the log.</summary>
     public (float Peak, float Floor) Level { get { lock (gate) return (peak, floor); } }
+    /// <summary>When the present text began.</summary>
+    public double Since { get { lock (gate) return since; } }
+    /// <summary>Whether there was any sound worth the name between two moments of the last half minute.</summary>
+    public bool Loudly(double from, double to) { lock (gate) { int n = 0, v = 0; foreach (var (at, voice) in lately) if (at >= from && at <= to) { n++; if (voice) v++; } return v >= 4 && v > n / 10; } }
     /// <summary>Forget the current utterance; later results for the same audio are ignored.</summary>
-    public void Consume() { lock (gate) { finals = partial = ""; changedAt = Clock.Now; peak = 0; age++; } }
+    public void Consume() { lock (gate) { finals = partial = ""; changedAt = since = Clock.Now; peak = 0; age++; } }
 
     public async Task Start(CancellationToken ct)
     {
         if (Running) return;
         var m = await Task.Run(model, ct); ct.ThrowIfCancellationRequested();   // closed meanwhile: do not switch the microphone on at all
-        lock (gate) { finals = partial = ""; floor = 0.002f; peak = loud = 0; cutFor = 0; voiceAt = 0; age++; }
+        lock (gate) { finals = partial = ""; floor = 0.002f; peak = loud = 0; cutFor = 0; voiceAt = 0; since = Clock.Now; lately.Clear(); age++; }
         var q = queue = Channel.CreateUnbounded<Frame>(new() { SingleReader = true });
         new Thread(() => Work(m, q.Reader)) { IsBackground = true, Name = "hearing", Priority = ThreadPriority.AboveNormal }.Start();
         try { await Task.Run(() => microphone.Start(Push), ct); } catch { q.Writer.TryComplete(); queue = null; throw; }
@@ -118,7 +122,7 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
             floor = rms < floor ? floor * 0.9f + rms * 0.1f : floor * 0.9998f + rms * 0.0002f;   // slow, so long speech does not raise its own bar
             peak = Math.Max(peak, rms); var bar = Math.Clamp((20 * MathF.Log10(Math.Max(rms, 1e-6f)) + 52) / 34, 0, 1);   // quiet room to clear speech
             loud += (bar - loud) * (bar > loud ? 0.6f : 0.18f);
-            var voice = rms > Math.Max(0.0015f, floor * 3); if (voice) voiceAt = now;
+            var voice = rms > Math.Max(0.0015f, floor * 3); if (voice) voiceAt = now; lately.Enqueue((now, voice)); while (lately.Count > 1500) lately.Dequeue();
             // Words can arrive from speech too quiet for the level check; then their arrival marks the voice.
             var last = partial.Length > 0 && changedAt > voiceAt + 1 ? changedAt : voiceAt;
             var cut = last > cutFor && now - last > Cut; if (cut) cutFor = last;

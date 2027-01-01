@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using VoiceDive;
 
 /// <summary>Runs the finished app on a real Windows desktop, speaks to it with recordings, and checks what it does to other windows. The models are made up (see Mock).</summary>
@@ -70,29 +71,30 @@ static partial class Drive
         File.WriteAllText(Path.Combine(home, "settings.json"), $"{{\"setupDone\": true, \"lang\": \"{(zh ? "zh" : "en")}\"}}"); using var mock = new Mock();
         var s = new ProcessStartInfo(app) { UseShellExecute = false }; foreach (var (k, v) in new[] { ("VOICEDIVE_HOME", home), ("VOICEDIVE_API", mock.At), ("VOICEDIVE_KEY", "sk-made-up"), ("VOICEDIVE_SAY", aloud ? "" : say) }) s.Environment[k] = v;
         using var p = Process.Start(s)!; int from = 0;
-        void Speak(string name) { from = LogText().Length; if (aloud) { PlaySound(Path.Combine(voices, name + ".wav"), 0, 0x20001); return; } File.Copy(Path.Combine(voices, name + ".wav"), Path.Combine(say, name + ".tmp")); File.Move(Path.Combine(say, name + ".tmp"), Path.Combine(say, name + ".wav")); }
+        async Task Speak(string name) { if (aloud) { var t = Clock.Now; for (var seen = ""; Clock.Now - t < 2.2;) { await Task.Delay(100); var r = LogText(); var now = r[Math.Max(0, r.LastIndexOf("reply starts"))..].Split('\n')[0]; if (now != seen) { seen = now; t = Clock.Now; } } } from = LogText().Length; if (aloud) { PlaySound(Path.Combine(voices, name + ".wav"), 0, 0x20001); return; } File.Copy(Path.Combine(voices, name + ".wav"), Path.Combine(say, name + ".tmp")); File.Move(Path.Combine(say, name + ".tmp"), Path.Combine(say, name + ".wav")); }
         bool Logged(string x) => LogText() is var t && t.Length > from && t.IndexOf(x, from, StringComparison.Ordinal) >= 0;
         try
         {
             if (Process.GetProcessesByName("WindowsTerminal").FirstOrDefault(t => t.MainWindowHandle != 0) is { } console) ShowWindow(console.MainWindowHandle, 6);   // the machine's own log is in the way
             Check(await Until(25, () => LogText().Contains("mic on")), "the app starts, loads the speech model and listens"); await Task.Delay(1500); Shot("listening");
-            Speak("open-notepad"); var opened = await Until(14, () => Class(GetForegroundWindow()) == "Notepad"); Check(opened, $"“open Notepad” brings Notepad to the front (now: {Title(GetForegroundWindow())})"); Shot("notepad"); await Task.Delay(2500);
-            Speak("write"); var pad = GetForegroundWindow(); var typed = await Until(14, () => Inside(pad).Contains(zh ? "牛奶" : "milk", StringComparison.OrdinalIgnoreCase)); Check(typed, $"“write …” types into it: “{Inside(pad)}”"); Shot("written"); await Until(5, () => Logged("reply starts")); await Task.Delay(2500);
+            await Speak("open-notepad"); var opened = await Until(14, () => Class(GetForegroundWindow()) == "Notepad"); Check(opened, $"“open Notepad” brings Notepad to the front (now: {Title(GetForegroundWindow())})"); Shot("notepad"); await Task.Delay(2500);
+            await Speak("write"); var pad = GetForegroundWindow(); var typed = await Until(14, () => Inside(pad).Contains(zh ? "牛奶" : "milk", StringComparison.OrdinalIgnoreCase)); Check(typed, $"“write …” types into it: “{Inside(pad)}”"); Shot("written"); await Until(5, () => Logged("reply starts")); await Task.Delay(2500);
 
             if (File.Exists(Path.Combine(voices, "click.wav")))
             {
-                Front("Untitled"); Front("*Untitled"); await Task.Delay(500); Speak("click"); Check(await Until(12, Menu), "“click Format” opens that menu"); Shot("clicked");
+                Front("Untitled"); Front("*Untitled"); await Task.Delay(500); await Speak("click"); Check(await Until(12, Menu), "“click Format” opens that menu"); Shot("clicked");
                 keybd_event(0x1B, 0, 0, 0); keybd_event(0x1B, 0, 2, 0); await Task.Delay(1500); if (!LogText()[from..].Contains("utterance")) Console.WriteLine("     not heard");
             }
             var text = Path.Combine(home, "long.txt"); File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => $"Line {i} of a long text to scroll through")); using (Process.Start(new ProcessStartInfo("notepad.exe", [text]) { UseShellExecute = false })) { }
-            await Until(8, () => Front("long")); await Task.Delay(1500); Speak("scroll-down"); Check(await Until(12, () => Logged("scrolled at place")), "“scroll down” moves the text"); Shot("scrolled"); await Task.Delay(1500);
-            Speak("question"); Check(await Until(14, () => mock.Asked.Any(x => x.Path == "chat/completions" && x.Body.Contains("long")) && Logged("slow brain first token")), "a question reaches the slow brain, with the window that is in front"); await Task.Delay(700); Shot("answer"); await Task.Delay(2500);
+            await Until(8, () => Front("long")); await Task.Delay(1500); await Speak("scroll-down"); Check(await Until(12, () => Logged("scrolled at place")), "“scroll down” moves the text"); Shot("scrolled"); await Task.Delay(1500);
+            await Speak("question"); Check(await Until(14, () => mock.Asked.Any(x => x.Path == "chat/completions" && x.Body.Contains("long")) && Logged("slow brain first token")), "a question reaches the slow brain, with the window that is in front"); await Task.Delay(700); Shot("answer"); await Task.Delay(2500);
 
             void Key(byte k, bool up) => keybd_event(k, 0, up ? 2u : 0, 0);
             async Task Chord() { Key((byte)'Q', false); await Task.Delay(60); Key(0x20, false); await Task.Delay(220); Key(0x20, true); await Task.Delay(40); Key((byte)'Q', true); }
             from = LogText().Length; await Chord(); Check(await Until(5, () => Logged("session lasted")), "Q + Space ends the session"); await Task.Delay(800); Shot("strip"); var before = Inside(GetForegroundWindow());
             from = LogText().Length; await Chord(); Check(await Until(6, () => Logged("mic on")), "Q + Space starts another"); await Task.Delay(300); Check(Inside(GetForegroundWindow()) == before, "and types nothing into the window in front");
             foreach (var c in "QUIZ") { Key((byte)c, false); await Task.Delay(25); Key((byte)c, true); await Task.Delay(60); } Key(0x20, false); Key(0x20, true); await Task.Delay(1300); Check(Inside(GetForegroundWindow()).StartsWith("quiz ", StringComparison.OrdinalIgnoreCase) || Inside(GetForegroundWindow()).Contains("quiz ", StringComparison.OrdinalIgnoreCase), "typing “quiz ” quickly arrives complete");
+            if (aloud) { var n = Regex.Count(LogText(), "utterance committed"); var skipped = Regex.Count(LogText(), "own voice skipped"); Check(skipped > 0 && n <= 6, $"it does not answer itself: {n} sentences taken, its own voice skipped {skipped} times"); }
             Check(!LogText().Contains("fatal") && !LogText().Contains("error:"), "no errors in the log"); Check(!p.HasExited, "the app is still running"); p.Refresh(); if (!p.HasExited) Console.WriteLine($"     memory {p.WorkingSet64 / 1e6:0} MB, processor {p.TotalProcessorTime.TotalSeconds:0.0} s in {(DateTime.Now - p.StartTime).TotalSeconds:0} s");
         }
         finally { if (!p.HasExited) p.Kill(); File.WriteAllLines(Path.Combine(shots, "asked.txt"), mock.Asked.Select(x => x.Path + "\n" + x.Body + "\n")); foreach (var n in Process.GetProcessesByName("notepad")) n.Kill(); }

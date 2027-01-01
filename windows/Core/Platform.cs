@@ -190,21 +190,30 @@ public sealed class Memory
 /// <summary>Spoken replies, and telling them from the user's voice when the microphone picks them up.</summary>
 public sealed class Mouth(IVoice voice)
 {
-    string recent = "";
+    sealed class Saying(string text, double at) { public readonly string Text = text; public readonly double At = at; public double End = double.NaN; public bool Cut; }
+    readonly List<Saying> said = [];
     public bool Enabled = true;
     public Action<string>? OnSay;
     public bool Speaking => voice.Speaking;
+    public double QuietSince => voice.QuietSince;
     public void Say(string s, bool interrupt = false)
     {
         if (s.Length == 0) return;
         OnSay?.Invoke(s);
         if (!Enabled) return;
         if (interrupt) Stop();
-        recent = (voice.Speaking ? recent : "").Tail(200) + " " + s; voice.Speak(s, Chinese(s));
+        Note(); said.Add(new(s, Clock.Now)); if (said.Count > 12) said.RemoveAt(0); voice.Speak(s, Chinese(s));
     }
-    public void Stop() => voice.Stop();
-    /// <summary>True when the microphone most likely picked up our own voice.</summary>
-    public bool IsEcho(string heard) => (voice.Speaking || Clock.Now - voice.QuietSince < 1.2) && recent.Length > 0 && Echo.Matches(heard, recent);
+    public void Stop() { if (voice.Speaking) foreach (var s in said) if (double.IsNaN(s.End)) s.Cut = true; voice.Stop(); Note(); }
+    void Note() { if (!voice.Speaking) foreach (var s in said) if (double.IsNaN(s.End)) s.End = Math.Max(s.At, voice.QuietSince); }
+    /// <summary>What was heard without our own voice. With headphones, or an echo canceller, the microphone is quiet while we speak, and nothing is taken away.</summary>
+    /// <param name="since">When the text begins.</param>
+    /// <param name="loud">Whether the microphone heard anything between two moments.</param>
+    public string Without(string heard, double since, Func<double, double, bool> loud)
+    {
+        Note(); var now = Clock.Now; var l = said.Where(s => !(s.End < since - 0.3) && loud(s.At, double.IsNaN(s.End) ? now : s.End + 0.3)).Select(s => new Echo.Said(s.Text, double.IsNaN(s.End) || now - s.End < 0.7, s.Cut, s.At < since - 0.3)).ToList();
+        return l.Count == 0 ? heard : Echo.Strip(heard, l);
+    }
     /// <summary>A Chinese voice reads English names as well; an English one skips Chinese, so it is only for sentences that are mostly English.</summary>
     static bool Chinese(string s) { var han = s.Count(c => c > 0x2E80); return Zh ? han > 0 : han * 2 > s.Length; }
 }

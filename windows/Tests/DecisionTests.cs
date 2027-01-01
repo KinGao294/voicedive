@@ -129,10 +129,28 @@ public class PageTests
 
 public class EchoTests
 {
-    [Fact] public void ItsOwnVoice()
+    static string Left(string heard, params string[] said) => Echo.Strip(heard, said.Select(x => new Echo.Said(x)));
+    /// <summary>All of these were really heard, from a speaker into a microphone.</summary>
+    [Fact] public void OurOwnVoiceIsTakenOut()
     {
-        Assert.True(Echo.Matches("the review moved to three", "Sam says the review moved to three on Friday.") && Echo.Matches("", "Done"));
-        Assert.False(Echo.Matches("yes", "Send it, yes or no?") || Echo.Matches("scroll down", "I scrolled down the page for you") || Echo.Matches("open the settings and turn off bluetooth", "Sam says the review moved to three on Friday."));
-        Assert.True(Echo.Matches("评审改到下午三点", "张伟说周五的评审改到下午三点") && !Echo.Matches("打开微信", "张伟说周五的评审改到下午三点"));
+        Assert.Equal("", Left("I'm here", "I’m here")); Assert.Equal("", Left("As you wish, it is written", "As you wish", "It is written")); Assert.Equal("", Left("As you wish, I am only a stand in", "As you wish", "I am only a stand-in"));
+        foreach (var x in new[] { "As you wish, I am only his hand in", "As you wish, I am only a standian", "As you wish, I am only as hand in", "As you wish. I am only a sand in", "As you wish, I am only a standing" }) Assert.Equal("", Left(x, "As you wish", "I am only a stand-in"));
+        Assert.Equal("", Left("奴才遵旨，记事本打开了", "奴才遵旨", "记事本打开了")); Assert.Equal("", Left("奴才尊旨记事本打开啦", "奴才遵旨", "记事本打开了"));
+    }
+    [Fact] public void WhatThePersonSaysIsLeft()
+    {
+        Assert.Equal("type by some milk tomorrow", Left("As you wish, I am only a standing type by some milk tomorrow", "As you wish", "I am only a stand-in")); Assert.Equal("scroll down", Left("As you wish, it is written scroll down", "As you wish", "It is written"));
+        Assert.Equal("What is this text about?", Left("As you wish, I am only a stand-in What is this text about?", "As you wish", "I am only a stand-in")); Assert.Equal("打开浏览器。", Left("奴才遵旨，打开浏览器。", "奴才遵旨"));
+        Assert.Equal("然后往下滑", Left("记事本打开了，然后往下滑", "记事本打开了")); Assert.Equal("帮我把这个发给张伟", Left("帮我把这个奴才遵旨发给张伟", "奴才遵旨"));
+    }
+    [Fact] public void TheSameWordsFromThePersonAreNotTaken()
+    {
+        foreach (var (heard, said) in new[] { ("打开浏览器", "记事本打开了"), ("打开浏览器", "打开了"), ("yes", "Send it, yes or no?"), ("scroll down", "I scrolled down the page for you"), ("open the settings and turn off bluetooth", "Sam says the review moved to three on Friday."), ("打开微信", "张伟说周五的评审改到下午三点"), ("Is it written down anywhere", "It is written") }) Assert.Equal(heard, Left(heard, said));
+    }
+    [Fact] public void ASentenceStillBeingSaid()
+    {
+        string Going(string heard, string said) => Echo.Strip(heard, [new(said, Going: true)]);
+        Assert.Equal("", Going("Sam says the re", "Sam says the review moved to three on Friday.")); Assert.Equal("", Going("张伟说周五", "张伟说周五的评审改到下午三点")); Assert.Equal("停", Going("张伟说周五的评审停", "张伟说周五的评审改到下午三点"));
+        Assert.Equal("", Echo.Strip("评审改到下午三点", [new("张伟说周五的评审改到下午三点", Late: true)])); Assert.Equal("不对，重来", Echo.Strip("张伟说周五不对，重来", [new("张伟说周五的评审改到下午三点", Cut: true)]));
     }
 }
