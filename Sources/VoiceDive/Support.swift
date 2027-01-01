@@ -61,6 +61,10 @@ enum Keychain {
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
     }
+    @discardableResult static func delete(_ a: String = account) -> Bool {
+        let s = SecItemDelete(base(a) as CFDictionary)
+        return s == errSecSuccess || s == errSecItemNotFound
+    }
     @discardableResult static func write(_ s: String, _ a: String = account) -> Bool {
         SecItemDelete(base(a) as CFDictionary)
         var q = base(a); q[kSecValueData] = Data(s.trimmingCharacters(in: .whitespacesAndNewlines).utf8)

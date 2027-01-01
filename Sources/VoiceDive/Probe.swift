@@ -47,6 +47,8 @@ import SwiftUI
         good = check("the address is closed afterwards", await get(back) == 0) && good
         l.paste("sk-or-made-up"); for _ in 0..<120 where l.step == .checking { try? await Task.sleep(for: .milliseconds(100)) }
         if case .failed(let why) = l.step { good = check("a made-up key is refused", why.contains("不认"), why) && good } else { good = check("a made-up key is refused", false, "\(l.step)") }
+        l.paste("sk-or-made-up"); try? await Task.sleep(for: .milliseconds(30)); l.use(.openRouter); try? await Task.sleep(for: .seconds(1))   // an answer for the address we left must not land
+        good = check("a check for the old address says nothing", l.step == .idle, "\(l.step)") && good
         l.start { _ in }; l.cancel(); good = check("can be cancelled", l.step == .idle) && good
         return good
     }

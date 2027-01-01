@@ -18,8 +18,10 @@ final class Brain: @unchecked Sendable {
     var problem: String { lock.withLock { _problem } }
     var key: String? { get { lock.withLock { _key } } set { lock.withLock { _key = newValue } } }
     var endpoint: Endpoint { lock.withLock { _endpoint } }
+    /// The address and the key it goes with, read together so a request never mixes one with the other.
+    private var shot: (endpoint: Endpoint, key: String?) { lock.withLock { (_endpoint, _key) } }
     /// Whether requests can be sent: a key, or a service on this Mac that may not need one.
-    var ready: Bool { let e = endpoint, k = key; return e.ready(k) }
+    var ready: Bool { let s = shot; return s.endpoint.ready(s.key) }
     /// Everything used since the app was opened.
     var used: Usage { lock.withLock { _used } }
     /// Called after every answer with what it took.
@@ -41,15 +43,15 @@ final class Brain: @unchecked Sendable {
 
     /// Opens connections and picks the faster of the system proxy and a direct route.
     func warm() async {
-        guard ready else { return }
-        let probe = endpoint.probe
+        let at = shot
+        guard at.endpoint.ready(at.key) else { return }
         let best = await withTaskGroup(of: (URLSession, Double)?.self) { g -> (URLSession, Double)? in
             for s in [system, direct] {
                 g.addTask {
                     var t = 0.0
                     for i in 0..<3 {
                         let c = ContinuousClock.now
-                        guard let (_, r) = try? await s.data(for: self.request(probe, nil, timeout: 4)), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+                        guard let (_, r) = try? await s.data(for: self.request(nil, nil, timeout: 4, at: at)), (r as? HTTPURLResponse)?.statusCode == 200 else { return nil }
                         if i > 0 { t += (ContinuousClock.now - c) / .milliseconds(1) }
                     }
                     return (s, t / 2)
@@ -66,28 +68,30 @@ final class Brain: @unchecked Sendable {
     func keepWarm() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(8))
-            guard !Task.isCancelled, ready else { continue }
-            async let a = try? system.data(for: request(endpoint.probe, nil, timeout: 4))
-            async let b = try? direct.data(for: request(endpoint.probe, nil, timeout: 4))
+            let at = shot
+            guard !Task.isCancelled, at.endpoint.ready(at.key) else { continue }
+            let r = request(nil, nil, timeout: 4, at: at)
+            async let a = try? system.data(for: r)
+            async let b = try? direct.data(for: r)
             _ = await (a, b)
         }
     }
 
-    private func request(_ path: String, _ body: Data?, timeout: Double) -> URLRequest {
-        let e = endpoint
-        var r = URLRequest(url: e.url.appending(path: path), timeoutInterval: timeout)
+    private func request(_ path: String?, _ body: Data?, timeout: Double, at target: (endpoint: Endpoint, key: String?)? = nil) -> URLRequest {
+        let (e, k) = target ?? shot
+        var r = URLRequest(url: e.url.appending(path: path ?? e.probe), timeoutInterval: timeout)
         r.httpMethod = body == nil ? "GET" : "POST"; r.httpBody = body
-        if let a = e.authorization(key) { r.setValue(a, forHTTPHeaderField: "Authorization") }
+        if let a = e.authorization(k) { r.setValue(a, forHTTPHeaderField: "Authorization") }
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return r
     }
 
-    /// What OpenRouter says to a key, over whichever route answers first; nil when neither does.
-    private func answer(to k: String) async -> (code: Int, by: URLSession)? {
+    /// What an API says to a key, over whichever route answers first; nil when neither does.
+    private func answer(to k: String, at e: Endpoint) async -> (code: Int, by: URLSession)? {
         await withTaskGroup(of: (Int, URLSession)?.self) { g in
             for s in [system, direct] {
                 g.addTask {
-                    var r = self.request(self.endpoint.probe, nil, timeout: 10); r.setValue("Bearer \(k)", forHTTPHeaderField: "Authorization")
+                    let r = self.request(nil, nil, timeout: 10, at: (e, k))
                     return ((try? await s.data(for: r))?.1 as? HTTPURLResponse).map { ($0.statusCode, s) }
                 }
             }
@@ -95,12 +99,12 @@ final class Brain: @unchecked Sendable {
             return nil
         }
     }
-    /// Whether OpenRouter knows this key; nil when it cannot be reached.
-    func accepts(_ k: String) async -> Bool? { await answer(to: k).map { $0.code == 200 } }
+    /// Whether the API at this address knows this key; nil when it cannot be reached.
+    func accepts(_ k: String, at e: Endpoint) async -> Bool? { await answer(to: k, at: e).map { $0.code == 200 } }
     /// Turns the code from the browser sign-in into a key. The code works once, so it is sent once, over a route that is known to work.
     func redeem(code: String, verifier: String) async -> String? {
-        guard let route = await answer(to: "none")?.by, let body = try? JSONSerialization.data(withJSONObject: ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"]) else { Log.note("sign-in: network unreachable"); return nil }
-        var r = request("auth/keys", body, timeout: 15); r.setValue(nil, forHTTPHeaderField: "Authorization")
+        guard let route = await answer(to: "none", at: .openRouter)?.by, let body = try? JSONSerialization.data(withJSONObject: ["code": code, "code_verifier": verifier, "code_challenge_method": "S256"]) else { Log.note("sign-in: network unreachable"); return nil }
+        let r = request("auth/keys", body, timeout: 15, at: (.openRouter, nil))
         guard let (d, a) = try? await route.data(for: r), let c = (a as? HTTPURLResponse)?.statusCode else { Log.note("sign-in: no answer"); return nil }
         Log.note("sign-in answered: http \(c)")
         return c == 200 ? (try? JSONSerialization.jsonObject(with: d) as? [String: Any])?["key"] as? String : nil
@@ -155,16 +159,17 @@ final class Brain: @unchecked Sendable {
     func stream(system s: String, user: String, picture: Data? = nil, maxTokens: Int = 700) -> Talk {
         var content: Any = user
         if let p = picture { content = [["type": "text", "text": user], ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64,\(p.base64EncodedString())"]]] }
+        let at = shot
         var payload: [String: Any] = ["model": Self.slow, "stream": true, "max_tokens": maxTokens, "temperature": 0.2, "messages": [["role": "system", "content": s], ["role": "user", "content": content]]]
-        if endpoint.isOpenRouter { payload["reasoning"] = ["enabled": false]; payload["usage"] = ["include": true] } else { payload["stream_options"] = ["include_usage": true] }
+        if at.endpoint.isOpenRouter { payload["reasoning"] = ["enabled": false]; payload["usage"] = ["include": true] } else { payload["stream_options"] = ["include_usage": true] }
         let body = try? JSONSerialization.data(withJSONObject: payload)
         let (pieces, k) = AsyncThrowingStream<String, Error>.makeStream()
         let t = Task {
             let c = ContinuousClock.now; var first = true
             let now = self.session
-            for s in [now, now === self.direct ? self.system : self.direct] {   // the other route takes over if this one says nothing
+            for route in [now, now === self.direct ? self.system : self.direct] {   // the other route takes over if this one says nothing
                 do {
-                    let (bytes, r) = try await s.bytes(for: self.request("chat/completions", body, timeout: 7))
+                    let (bytes, r) = try await route.bytes(for: self.request("chat/completions", body, timeout: 7, at: at))
                     let code = (r as? HTTPURLResponse)?.statusCode ?? 0
                     guard code == 200 else { throw Failure.http(code) }
                     for try await line in bytes.lines where line.hasPrefix("data: {") {
@@ -177,7 +182,7 @@ final class Brain: @unchecked Sendable {
                     }
                     k.finish(); return
                 } catch {
-                    if Task.isCancelled || !first || error is Failure || s !== now { k.finish(throwing: error); return }
+                    if Task.isCancelled || !first || error is Failure || route !== now { k.finish(throwing: error); return }
                 }
             }
         }

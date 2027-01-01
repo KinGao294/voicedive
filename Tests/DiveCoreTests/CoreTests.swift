@@ -573,6 +573,10 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
         #expect(e?.needsKey == true && e?.isLocal == false)
         #expect(Endpoint(" https://api.example.com/v1/ ")?.url.absoluteString == "https://api.example.com/v1/")
         #expect(Endpoint("https://openrouter.ai/api/v1/") == .openRouter)
+        // one address has one spelling, so it gets one keychain account
+        #expect(Endpoint("HTTPS://API.EXAMPLE.COM/v1")?.url.absoluteString == "https://api.example.com/v1/" && Endpoint("HTTPS://OpenRouter.AI/api/v1") == .openRouter)
+        // OpenRouter without /api/v1 is a plain custom address; it must not borrow OpenRouter's key and probe
+        #expect(Endpoint("https://openrouter.ai/v1")?.isOpenRouter == false && Endpoint("https://openrouter.ai/v1")?.probe == "models")
     }
     @Test func localServicesMayUsePlainHTTPAndNoKey() {
         for s in ["http://127.0.0.1:8080/v1", "http://localhost:11434/v1", "http://[::1]:8080/v1"] {
@@ -584,7 +588,7 @@ private func item(_ kind: String, _ name: String, secure: Bool = false) -> Scree
         #expect(Endpoint("http://[::1]:8080/v1")?.probeURL.absoluteString == "http://[::1]:8080/v1/models")
     }
     @Test func badAddressesAreRefused() {
-        for s in ["http://api.example.com/v1", "http://127.0.0.2:8080/v1", "ftp://127.0.0.1/v1", "file:///tmp/v1", "not a url", "https://", "", "   ", "https://api.example.com/v1?x=1", "https://api.example.com/v1#f"] { #expect(Endpoint(s) == nil, "\(s)") }
+        for s in ["http://api.example.com/v1", "http://127.0.0.2:8080/v1", "ftp://127.0.0.1/v1", "file:///tmp/v1", "not a url", "https://", "", "   ", "https://api.example.com/v1?x=1", "https://api.example.com/v1#f", "https://ricky:secret@api.example.com/v1"] { #expect(Endpoint(s) == nil, "\(s)") }
     }
     @Test func keysGoOnlyWhereTheyAreNeeded() {
         #expect(!Endpoint.openRouter.ready(nil) && !Endpoint.openRouter.ready(""))

@@ -127,7 +127,7 @@ struct Welcome: View {
                 case .done:
                     Label(link.openRouter ? L("已连接 OpenRouter", "OpenRouter connected") : L("已连接自定义 API", "Custom API connected"), systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).frame(height: 42)
                     if link.openRouter { Button(L("换一个账号", "Use another account")) { link.start() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)) }
-                    else if !link.local { Button(L("更换密钥", "Change key")) { link.changeKey() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)) }
+                    else { Button(link.local ? L("设置密钥（可选）", "Set a key (optional)") : L("更换密钥", "Change key")) { link.changeKey() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)) }
                 case .checking: Text(L("正在核对…", "Checking…")).font(.system(size: 15, weight: .medium)).frame(height: 42)
                 case .waiting: Text(L("请在浏览器里登录并授权，完成后会自动回来", "Sign in and approve in the browser. You’ll come back here by itself")).font(.system(size: 15, weight: .medium)).frame(height: 42); Button(L("取消", "Cancel")) { link.cancel() }.buttonStyle(Pill(quiet: true))
                 default:
@@ -140,12 +140,12 @@ struct Welcome: View {
                                 Button(L("保存", "Save"), action: keep).buttonStyle(Pill(quiet: true)).disabled(key.isEmpty)
                             }.frame(width: 380)
                         } else { Button(L("我已经有密钥", "I already have a key")) { withAnimation(.smooth(duration: 0.25)) { pasting = true } }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75)) }
-                    } else if !link.local {
+                    } else {
                         HStack(spacing: 8) {
-                            SecureField(L("粘贴密钥", "Paste the API key"), text: $key).textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.22), in: .capsule).onSubmit(keep)
-                            Button(L("保存", "Save"), action: keep).buttonStyle(Pill(quiet: true)).disabled(key.isEmpty)
+                            SecureField(link.local ? L("粘贴密钥，本机服务可留空", "Paste a key; leave it empty for a service on this Mac") : L("粘贴密钥", "Paste the API key"), text: $key).textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 36).background(.black.opacity(0.22), in: .capsule).onSubmit(keep)
+                            Button(L("保存", "Save"), action: keep).buttonStyle(Pill(quiet: true)).disabled(key.isEmpty && !link.local)
                         }.frame(width: 380)
-                    } else { Text(L("本机服务，无需密钥", "Local service, no key needed")).font(.system(size: 15, weight: .medium)).frame(height: 42) }
+                    }
                 }
             }.frame(height: 128, alignment: .top)
             VStack(spacing: 6) {
@@ -164,10 +164,11 @@ struct Welcome: View {
     private func editBase() { base = UserDefaults.standard.string(forKey: Endpoint.key) ?? ""; baseNote = ""; askingBase = true }
     private func saveBase() {
         let s = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.isEmpty { useOpenRouter(); return }
         guard let e = Endpoint(s) else { baseNote = L("地址无效：需要 https，或本机的 http://127.0.0.1 / localhost / [::1]", "That address will not work: use https, or http://127.0.0.1, localhost or [::1] on this Mac"); return }
-        UserDefaults.standard.set(e.url.absoluteString, forKey: Endpoint.key); baseNote = ""; link.use(e)
+        UserDefaults.standard.set(e.url.absoluteString, forKey: Endpoint.key); baseNote = ""; key = ""; pasting = false; link.use(e)
     }
-    private func useOpenRouter() { UserDefaults.standard.removeObject(forKey: Endpoint.key); baseNote = ""; link.use(.openRouter) }
+    private func useOpenRouter() { UserDefaults.standard.removeObject(forKey: Endpoint.key); baseNote = ""; key = ""; pasting = false; link.use(.openRouter) }
 
     private var ready: some View {
         VStack(spacing: 0) {

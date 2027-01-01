@@ -9,12 +9,11 @@ import DiveCore
     enum Step: Equatable { case idle, waiting, checking, done, failed(String) }
     @Published private(set) var step = Step.idle
     private let brain: Brain
-    private var listener: NWListener?, verifier = "", state = "", giveUp: Task<Void, Never>?
+    private var listener: NWListener?, verifier = "", state = "", giveUp: Task<Void, Never>?, check: Task<Void, Never>?
     init(_ b: Brain) { brain = b; if b.ready { step = .done } }
     /// Whether the browser sign-in applies; a custom API has no OpenRouter account behind it.
     var openRouter: Bool { brain.endpoint.isOpenRouter }
     var local: Bool { brain.endpoint.isLocal }
-    private var account: String { Keychain.account(for: brain.endpoint) }
 
     static func random() -> String { Data((0..<32).map { _ in UInt8.random(in: 0...255) }).urlSafe }
     static func challenge(_ v: String) -> String { Data(SHA256.hash(data: Data(v.utf8))).urlSafe }
@@ -49,7 +48,7 @@ import DiveCore
         l.start(queue: .main)
         giveUp = Task { try? await Task.sleep(for: .seconds(600)); if !Task.isCancelled { cancel(); step = .failed(L("等太久了，再点一次", "That took too long. Click once more")) } }   // the code is good for ten minutes
     }
-    func cancel() { close(); if step == .waiting { step = brain.ready ? .done : .idle } }
+    func cancel() { close(); if step == .waiting || step == .checking { step = brain.ready ? .done : .idle } }
     /// Points the app at another API and starts over at whichever keys that address already has.
     func use(_ e: Endpoint) {
         if e != brain.endpoint { brain.retarget(e) }
@@ -57,7 +56,7 @@ import DiveCore
         if brain.ready { Task { await brain.warm() } }
     }
     func changeKey() { close(); step = .idle }
-    private func close() { giveUp?.cancel(); giveUp = nil; listener?.cancel(); listener = nil }
+    private func close() { giveUp?.cancel(); giveUp = nil; check?.cancel(); check = nil; listener?.cancel(); listener = nil }
 
     private func serve(_ c: NWConnection) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] d, _, _, _ in MainActor.assumeIsolated {
@@ -66,27 +65,34 @@ import DiveCore
             let body = Data(Self.html(ok: code != nil).utf8)
             let head = "HTTP/1.1 \(code == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
             c.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in c.cancel() })
-            if let code { self.close(); self.step = .checking; NSApp.activate(); let v = self.verifier; Task { await self.trade(code, v) } }
+            if let code { self.close(); self.step = .checking; NSApp.activate(); let v = self.verifier; self.check = Task { await self.trade(code, v) } }
         } }
     }
     private func trade(_ code: String, _ v: String) async {
-        if let k = await brain.redeem(code: code, verifier: v), Keychain.write(k, account) { accept() } else { step = .failed(L("OpenRouter 没有给出密钥，再试一次，或者粘贴密钥", "OpenRouter gave no key. Try again, or paste one")) }
+        let k = await brain.redeem(code: code, verifier: v)
+        guard !Task.isCancelled, brain.endpoint == .openRouter else { return }
+        if let k, Keychain.write(k, Keychain.account(for: .openRouter)) { accept(.openRouter) }
+        else { step = .failed(L("OpenRouter 没有给出密钥，再试一次，或者粘贴密钥", "OpenRouter gave no key. Try again, or paste one")) }
     }
-    /// Checks a pasted key with the API before keeping it. A service on this Mac may run without one.
+    /// Checks a pasted key with the API before keeping it. A service on this Mac may run without one; an empty key there clears the one kept.
     func paste(_ s: String) {
-        let k = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !k.isEmpty || brain.endpoint.isLocal else { return }
+        let k = s.trimmingCharacters(in: .whitespacesAndNewlines), target = brain.endpoint, acc = Keychain.account(for: target)
+        guard !k.isEmpty || target.isLocal else { return }
         close(); step = .checking
-        if k.isEmpty { accept(); return }
-        Task {
-            switch await brain.accepts(k) {
-            case false: step = .failed(brain.endpoint.isOpenRouter ? L("这个密钥 OpenRouter 不认，检查一下是否复制完整", "OpenRouter does not know this key. Was all of it copied?") : L("这个 API 不认这个密钥，检查一下是否复制完整", "This API does not know this key. Was all of it copied?"))
-            case nil: step = .failed(brain.endpoint.isOpenRouter ? L("连不上 OpenRouter，检查一下网络", "OpenRouter cannot be reached. Check the network") : L("连不上这个 API，检查一下地址和网络", "This API cannot be reached. Check the address and network"))
-            default: if Keychain.write(k, account) { accept() } else { step = .failed(L("没能存进钥匙串", "The key could not be saved in the keychain")) }
+        check = Task {
+            let ok: Bool? = k.isEmpty ? true : await brain.accepts(k, at: target)
+            guard !Task.isCancelled, brain.endpoint == target else { return }
+            switch ok {
+            case false: step = .failed(target.isOpenRouter ? L("这个密钥 OpenRouter 不认，检查一下是否复制完整", "OpenRouter does not know this key. Was all of it copied?") : L("这个 API 不认这个密钥，检查一下是否复制完整", "This API does not know this key. Was all of it copied?"))
+            case nil: step = .failed(target.isOpenRouter ? L("连不上 OpenRouter，检查一下网络", "OpenRouter cannot be reached. Check the network") : L("连不上这个 API，检查一下地址和网络", "This API cannot be reached. Check the address and network"))
+            default: if k.isEmpty ? Keychain.delete(acc) : Keychain.write(k, acc) { accept(target) } else { step = .failed(L("没能存进钥匙串", "The key could not be saved in the keychain")) }
             }
         }
     }
-    private func accept() { brain.key = Keychain.read(account); step = .done; Task { await brain.warm() } }
+    private func accept(_ target: Endpoint) {
+        guard brain.endpoint == target else { return }
+        brain.key = Keychain.read(Keychain.account(for: target)); step = .done; Task { await brain.warm() }
+    }
 
     private static func html(ok: Bool) -> String {
         """

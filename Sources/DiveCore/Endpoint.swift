@@ -9,7 +9,7 @@ public struct Endpoint: Equatable, Sendable {
 
     /// The host without the brackets around an IPv6 address.
     private var host: String { (url.host ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
-    public var isOpenRouter: Bool { host == "openrouter.ai" }
+    public var isOpenRouter: Bool { self == Self.openRouter }
     public var isLocal: Bool { Self.loopback.contains(host) }
     /// OpenRouter says whether a key works at `/key`; every other API lists its models at `/models`.
     public var probe: String { isOpenRouter ? "key" : "models" }
@@ -26,7 +26,8 @@ public struct Endpoint: Equatable, Sendable {
     public init?(_ text: String?) {
         let s = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !s.isEmpty, var c = URLComponents(string: s), let scheme = c.scheme?.lowercased(), let h = c.host?.lowercased(), !h.isEmpty,
-              c.user == nil, c.query == nil, c.fragment == nil else { return nil }
+              c.user == nil, c.password == nil, c.query == nil, c.fragment == nil else { return nil }
+        c.scheme = scheme; c.host = h   // one address, one keychain account, however it was typed
         let host = h.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         guard scheme == "https" || scheme == "http" && Self.loopback.contains(host) else { return nil }
         if !c.path.hasSuffix("/") { c.path += "/" }
