@@ -25,7 +25,7 @@ sealed class Panel : Window
     public Panel(Agent agent, Settings settings, Action start, Action setUp)
     {
         this.agent = agent; this.settings = settings; this.start = start; this.setUp = setUp; dark = PC.Dark;
-        Title = "VoiceDive"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; ShowActivated = false; ResizeMode = ResizeMode.NoResize; Width = Wide + 2 * Edge; Height = Tall; FontFamily = Look.Words; UseLayoutRounding = true; WindowStartupLocation = WindowStartupLocation.Manual; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+        Title = "VoiceDive"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false; Topmost = true; ShowActivated = false; ResizeMode = ResizeMode.NoResize; Width = Wide + 2 * Edge + 20; Height = Tall; FontFamily = Look.Words; UseLayoutRounding = true; WindowStartupLocation = WindowStartupLocation.Manual; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         card.Child = sea; sea.ClipToBounds = true; card.BorderThickness = new(1); shade.Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 5, Direction = 270, Opacity = 0.3, Color = Colors.Black }; var all = new Grid(); all.Children.Add(shade); all.Children.Add(card); Content = all;
         card.MouseLeftButtonDown += Drag; clock.Tick += (_, _) => used.Text = agent.Used.Text;
         if (settings.List("panelAt") is [var x, var y, var r, var b] && double.TryParse(x, out var px) && double.TryParse(y, out var py)) { spot = (px, py); right = r == "true"; below = b == "true"; }
