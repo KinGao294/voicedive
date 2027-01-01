@@ -17,7 +17,7 @@ static partial class Drive
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool SetForegroundWindow(nint w);
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ShowWindow(nint w, int how);
     [LibraryImport("user32")] private static partial int IsWindowVisible(nint w);
-    [LibraryImport("winmm", EntryPoint = "PlaySoundW", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool PlaySound(string file, nint module, uint flags);
+    [LibraryImport("winmm", EntryPoint = "PlaySoundW", StringMarshalling = StringMarshalling.Utf16)] [return: MarshalAs(UnmanagedType.Bool)] internal static partial bool PlaySound(string file, nint module, uint flags);
     [LibraryImport("shcore")] private static partial int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
     [LibraryImport("user32")] private static partial nint MonitorFromWindow(nint w, uint or);
     static bool Menu() { nint w = 0; while ((w = FindWindowEx(0, w, "#32768", null)) != 0) if (IsWindowVisible(w) != 0) return true; return false; }

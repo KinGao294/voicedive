@@ -30,7 +30,8 @@ desktop)
 sound)   # a cable from the speaker to the microphone: the app hears the recordings, and also its own voice, through the real sound system
     git clone -q --depth 1 https://github.com/LABSN/sound-ci-helpers && powershell -NoProfile -ExecutionPolicy Bypass -File sound-ci-helpers/windows/setup_sound.ps1
     ps "Get-CimInstance Win32_SoundDevice | Format-Table Name, Status"
-    model; app app true; voices; bad=0; bench/Bench.exe drive app/VoiceDive.exe voices/en out/en en aloud || bad=1
+    model; app app true; voices; bad=0; bench/Bench.exe cable model out/cable voices/zh/*.wav voices/en/{open-notepad,write,question}.wav || bad=1
+    bench/Bench.exe drive app/VoiceDive.exe voices/en out/en en aloud || bad=1
     bench/Bench.exe drive app/VoiceDive.exe voices/zh out/zh zh aloud || bad=1; exit $bad ;;
 package)
     model; app app false; version=$(sed -n 's/.*<Version>\(.*\)<.*/\1/p' windows/Directory.Build.props)

@@ -6,6 +6,7 @@ using VoiceDive;
 //   hear [-q <decibels>] <model folder> <wav>...     plays recordings through the recogniser in real time and tells when the words arrived
 //   rehearse [-en] <sentence>...                     runs sentences against a made-up screen with the real models; the key comes on the standard input
 //   drive <app> <recordings> <pictures> [zh]         speaks to the app on a real Windows desktop and checks what it does, with made-up models
+//   cable <model> <folder> <wav>...                  plays recordings to a microphone that hears the speaker, and tells how each way of listening changes them
 //   setup <app> <pictures>                           goes through the first pages with a made-up key
 //   display <width> <height> <percent>               another size and enlargement for the screen
 //   welcome <app> <pictures>                         opens the app for the first time and takes pictures of its first pages
@@ -17,6 +18,7 @@ switch (args.FirstOrDefault())
     case "welcome": return await Drive.Welcome(args[1], args[2]);
     case "display": return Drive.Display(int.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]));
     case "dpi": return Drive.Dpi();
+    case "cable": return await Cable.Run([.. args.Skip(1)]);
     case "setup": return await Drive.SetUp(args[1], args[2]);
     case "drive": return await Drive.Run([.. args.Skip(1)]);
     default: Console.Error.WriteLine("vocabulary | hear | rehearse | drive | welcome"); return 2;
