@@ -153,7 +153,17 @@ final class Brain: @unchecked Sendable {
         return nil
     }
 
-    enum Failure: LocalizedError { case http(Int); var errorDescription: String? { switch self { case .http(let c): c == 401 ? L("密钥无效", "the key is not valid") : c == 402 ? L("余额不足", "insufficient provider credit") : L("模型服务出错 \(c)", "model service error \(c)") } } }
+    enum Failure: LocalizedError {
+        case http(Int), invalidStream
+        var errorDescription: String? {
+            switch self {
+            case .http(401): return L("密钥无效", "the key is not valid")
+            case .http(402): return L("余额不足", "insufficient provider credit")
+            case .http(let code): return L("模型服务出错 \(code)", "model service error \(code)")
+            case .invalidStream: return L("模型返回的流式回复无效或不完整", "invalid or incomplete streaming reply")
+            }
+        }
+    }
 
     /// A reply that starts arriving at once and is kept until somebody reads it or cancels it.
     struct Talk: Sendable { let pieces: AsyncThrowingStream<String, Error>; let cancel: @Sendable () -> Void }
@@ -177,17 +187,28 @@ final class Brain: @unchecked Sendable {
                     let (bytes, r) = try await s.bytes(for: request)
                     let code = (r as? HTTPURLResponse)?.statusCode ?? 0
                     guard code == 200 else { throw Failure.http(code) }
+                    var complete = false
                     for try await line in bytes.lines where line.hasPrefix("data:") {
                         let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-                        if payload == "[DONE]" { break }
-                        guard let j = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { continue }
-                        if j["error"] != nil { throw URLError(.cannotParseResponse) }
+                        if payload == "[DONE]" { complete = true; break }
+                        guard let j = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else {
+                            if case .custom = destination { throw Failure.invalidStream }
+                            continue
+                        }
+                        if let error = j["error"], !(error is NSNull) { throw Failure.invalidStream }
                         self.count(Usage(answer: j))
-                        if let d = ((j["choices"] as? [[String: Any]])?.first?["delta"] as? [String: Any])?["content"] as? String, !d.isEmpty {
+                        let choice = (j["choices"] as? [[String: Any]])?.first
+                        if case .custom = destination, let reason = choice?["finish_reason"] as? String {
+                            guard reason == "stop" else { throw Failure.invalidStream }
+                            complete = true
+                        }
+                        if let d = (choice?["delta"] as? [String: Any])?["content"] as? String, !d.isEmpty {
                             if first { first = false; Log.note("slow brain first token \(Int((ContinuousClock.now - c) / .milliseconds(1))) ms") }
                             k.yield(d)
                         }
                     }
+                    // Do not flush a partial action line on a broken custom stream.
+                    if case .custom = destination, first || !complete { throw Failure.invalidStream }
                     if first { throw URLError(.cannotParseResponse) }
                     k.finish(); return
                 } catch {

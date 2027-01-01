@@ -47,6 +47,31 @@ struct ModelServiceTests {
         #expect(String(decoding: s.httpBody ?? Data(), as: UTF8.self).contains("image_url"))
     }
 
+    @Test func restoreSelectionAndReturnToRouter() throws {
+        let p = try APIProfile(address: "https://provider.example/v1", model: "text", key: "mock-a", images: false)
+        let selected = ModelService.restore(selection: p.id.uuidString, profiles: [p]) { "mock-router" }
+        #expect(!selected.allowsImages)
+        let oldRequest = try request(selected)
+        let router = ModelService.restore(selection: nil, profiles: [p]) { "mock-router" }
+        #expect(router.routerKey == "mock-router")
+        #expect(try request(router).url?.host == "openrouter.ai")
+        #expect(oldRequest.url?.host == "provider.example")
+        #expect(oldRequest.value(forHTTPHeaderField: "Authorization") == "Bearer mock-a")
+        let missing = ModelService.restore(selection: UUID().uuidString, profiles: [p]) { "mock-router" }
+        #expect(!missing.connected)
+        #expect(!missing.allowsImages)
+    }
+
+    @Test func invalidStoredAddressCannotReceiveCredentials() throws {
+        let p = try APIProfile(address: "https://provider.example/v1", model: "text", key: "mock-a", images: false)
+        var record = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(p)) as? [String: Any])
+        record["base"] = "http://remote.example"
+        let bad = try JSONDecoder().decode(APIProfile.self, from: JSONSerialization.data(withJSONObject: record))
+        let service = ModelService.restore(selection: p.id.uuidString, profiles: [bad]) { "mock-router" }
+        #expect(!service.connected)
+        #expect(throws: APIProfile.Invalid.self) { try request(.custom(bad)) }
+    }
+
     @Test func missingCustomCredentialFailsClosed() {
         let service = ModelService.restore(selection: "lost", profiles: nil) { Issue.record("unexpected fallback"); return "mock-router" }
         #expect(!service.connected)

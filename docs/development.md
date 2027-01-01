@@ -65,7 +65,7 @@ python3 bench/decide.py perplexity/guardian-1-decider cloudflare/clef-flash
 
 ## Custom API
 
-自定义 API 只走流式 `POST <Base URL>/chat/completions`。模型需能遵循 VoiceDive 的动作格式，多步操作还要求能返回候选动作 JSON。兼容性依模型而异。密钥与地址整组保存在独立钥匙串条目，偏好设置只记选中 ID。读取失败时停用模型，不回退到 OpenRouter。关闭截图时只发文字，图像定位不可用。停用后可以在管理页删除配置。订阅授权不在范围内。
+自定义 API 只走流式 `POST <Base URL>/chat/completions`。模型需能遵循 VoiceDive 的动作格式，多步操作还要求能返回候选动作 JSON。兼容性依模型而异。密钥与地址整组保存在独立钥匙串条目，偏好设置只记选中 ID。读取失败时停用模型，不回退到 OpenRouter。关闭截图时只发文字，图像定位不可用。更换地址会清空密钥并关闭截图。流式回复须以 `[DONE]` 或 `finish_reason: "stop"` 结束，避免把断流时的半句当作完整动作。停用后可以在管理页删除配置。订阅授权不在范围内。
 
 ```sh
 bash scripts/verify-custom-api.sh

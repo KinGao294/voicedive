@@ -31,7 +31,9 @@ struct CustomAPIForm: View {
                     ForEach(profiles) { p in
                         Text("\(p.model)  ·  \(p.base.absoluteString)").tag(Optional(p.id))
                     }
-                }.onChange(of: selected) { key = ""; message = "" }
+                }.onChange(of: selected) {
+                    address = ""; model = ""; key = ""; images = false; message = ""
+                }
             }
             if let current {
                 Text(current.base.absoluteString).textSelection(.enabled).lineLimit(3)
@@ -51,7 +53,8 @@ struct CustomAPIForm: View {
                     GridRow {
                         Text("Base URL")
                         TextField("https://api.example.com/v1", text: Binding(get: { address }, set: {
-                            if address != $0 { key = "" }; address = $0
+                            if address != $0 { key = ""; images = false }
+                            address = $0
                         })).accessibilityLabel("Base URL")
                     }
                     GridRow {
@@ -75,7 +78,11 @@ struct CustomAPIForm: View {
                     .buttonStyle(Pill()).disabled(!loaded || !link.canSwitch)
             }
         }.frame(maxWidth: 480).onAppear {
-            do { profiles = try Connections.profiles(); loaded = true }
+            do {
+                profiles = try Connections.profiles()
+                if case .custom(let p) = link.service, profiles.contains(p) { selected = p.id }
+                loaded = true
+            }
             catch { message = storageError }
         }
     }
