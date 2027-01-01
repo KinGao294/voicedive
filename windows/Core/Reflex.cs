@@ -201,6 +201,13 @@ public static class Echo
     }
     static bool Same(string a, string b) => a == b || a.Length > 3 && b.Length > 3 && Distance(a, b) <= Math.Max(a.Length, b.Length) / 4;
 
+    /// <summary>A short sentence of ours that was heard wrongly as a whole: "I'm here" as "On here". Only for sounds from the time we were speaking.</summary>
+    public static bool Garbled(string heard, IReadOnlyCollection<Said> said)
+    {
+        var h = Tokens(heard); var s = said.SelectMany(u => Tokens(u.Text)).ToList(); if (h.Count > s.Count + 1 || Reflex.Match(heard)?.Command is { } c && (c == Command.Stop || c == Command.Cancel)) return false;
+        string a = string.Concat(h.Select(t => t.Key)), b = string.Concat(s.Select(t => t.Key)); return Distance(a, b) <= 0.5 * Math.Max(a.Length, b.Length);
+    }
+
     public static string Strip(string heard, IEnumerable<Said> said)
     {
         var h = Tokens(heard); var gone = false;

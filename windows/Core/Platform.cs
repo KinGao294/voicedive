@@ -209,10 +209,12 @@ public sealed class Mouth(IVoice voice)
     /// <summary>What was heard without our own voice. With headphones, or an echo canceller, the microphone is quiet while we speak, and nothing is taken away.</summary>
     /// <param name="since">When the text begins.</param>
     /// <param name="loud">Whether the microphone heard anything between two moments.</param>
-    public string Without(string heard, double since, Func<double, double, bool> loud)
+    /// <param name="voiceAt">When the microphone last heard something.</param>
+    public string Without(string heard, double since, double voiceAt, Func<double, double, bool> loud)
     {
         Note(); var now = Clock.Now; var l = said.Where(s => !(s.End < since - 0.3) && loud(s.At, double.IsNaN(s.End) ? now : s.End + 0.3)).Select(s => new Echo.Said(s.Text, double.IsNaN(s.End) || now - s.End < 0.7, s.Cut, s.At < since - 0.3)).ToList();
-        return l.Count == 0 ? heard : Echo.Strip(heard, l);
+        if (l.Count == 0) return heard; var left = Echo.Strip(heard, l); var during = voiceAt < voice.QuietSince + 0.35;   // nobody made a sound after we had finished
+        return during && (left == heard ? Echo.Garbled(heard, l) : Echo.Count(left) < 2 && Reflex.Match(left) == null) ? "" : left;
     }
     /// <summary>A Chinese voice reads English names as well; an English one skips Chinese, so it is only for sentences that are mostly English.</summary>
     static bool Chinese(string s) { var han = s.Count(c => c > 0x2E80); return Zh ? han > 0 : han * 2 > s.Length; }

@@ -170,11 +170,9 @@ public sealed class Agent
         if (h.Text != tidied.Raw) tidied = (h.Text, Tidy(h.Text));
         var words = tidied.Text;
         if (Reflex.Normalize(words).Length == 0) return;
-        var theirs = Mouth.Without(words, Ear.Since, Ear.Loudly);
+        var theirs = Mouth.Without(words, Ear.Since, h.VoiceAt, Ear.Loudly);
         if (theirs.Length < words.Length)
         {
-            // A single odd word from the time we were speaking is our own voice, heard wrongly.
-            if (Echo.Count(theirs) < 2 && Reflex.Match(theirs) == null && h.VoiceAt < Mouth.QuietSince + 0.35) theirs = "";
             if (theirs.Length == 0) { if (now - h.ChangedAt > 0.8 && !Mouth.Speaking) { Ear.Consume(); Log.Note("own voice skipped"); } return; }
             words = theirs;
         }

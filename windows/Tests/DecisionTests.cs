@@ -147,6 +147,10 @@ public class EchoTests
     {
         foreach (var (heard, said) in new[] { ("打开浏览器", "记事本打开了"), ("打开浏览器", "打开了"), ("yes", "Send it, yes or no?"), ("scroll down", "I scrolled down the page for you"), ("open the settings and turn off bluetooth", "Sam says the review moved to three on Friday."), ("打开微信", "张伟说周五的评审改到下午三点"), ("Is it written down anywhere", "It is written") }) Assert.Equal(heard, Left(heard, said));
     }
+    [Fact] public void AShortReplyHeardWrongly()
+    {
+        Assert.True(Echo.Garbled("On here", [new("I’m here")]) && Echo.Garbled("我债", [new("我在")])); Assert.False(Echo.Garbled("打开记事本", [new("我在")]) || Echo.Garbled("停", [new("我在")]) || Echo.Garbled("Open Notepad", [new("I’m here")]) || Echo.Garbled("stop", [new("Done")]) || Echo.Garbled("yes", [new("Done")]));
+    }
     [Fact] public void ASentenceStillBeingSaid()
     {
         string Going(string heard, string said) => Echo.Strip(heard, [new(said, Going: true)]);
