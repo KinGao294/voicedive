@@ -165,6 +165,22 @@ public class EchoTests
         Assert.Equal("点第一个", Hear("我才真挚，点第一个", true, "奴才遵旨")); Assert.Equal("打开飞书", Hear("我才真挚，打开飞书", true, "奴才遵旨"));
         foreach (var x in new[] { "打开微信", "给张三回一句晚点到", "今天星期几", "他刚才说了什么", "写一首关于大海的诗", "关掉它", "点第一个", "下一首", "open WeChat" }) { Assert.Equal(x, Hear(x, false, "奴才遵旨")); Assert.Equal(x, Hear(x, false, "奴才遵旨", "写好了")); Assert.Equal(x, Hear(x, true, "奴才遵旨", "Notepad打开了")); }
     });
+    [Fact] public void APartialEchoDoesNotInterruptTheNextReply() => Lang.With(Tongue.Zh, () =>
+    {
+        var v = new Voice(); var m = new Mouth(v); var from = Clock.Now;
+        m.Say("奴才遵旨"); m.Say("Notepad打开了");
+        // The virtual cable returned this prefix before the recogniser settled on the whole acknowledgement.
+        string Hear(string text, bool partial = true, bool loud = true) => m.Without(text, from, Clock.Now, (_, _) => loud, partial);
+        Assert.Equal("", Hear("我才"));
+        Assert.Equal("", Hear("我才真值", partial: false));
+        Assert.Equal("停", Hear("停"));
+        Assert.Equal("我才", Hear("我才", loud: false));
+        Assert.Equal("我才", Hear("我才", partial: false));
+        Assert.Equal("我才说过", Hear("我才说过"));
+        v.Speaking = false; v.QuietSince = Clock.Now;
+        Assert.Equal("我才", Hear("我才"));
+    });
+
     [Fact] public void WhetherItWasAllHeardWhileSpeaking()
     {
         var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; Assert.False(m.Covers(from, from + 0.1, (_, _) => true)); m.Say("Done"); v.Speaking = false; v.QuietSince = Clock.Now;

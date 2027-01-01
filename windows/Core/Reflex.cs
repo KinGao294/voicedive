@@ -211,7 +211,15 @@ public static class Echo
         return (double)d.Min() / a.Length;
     }
     /// <summary>Words of ours that were heard as others: "I'm here" as "On here". Only for sounds from the time we were speaking. The limits are measured: seven of eight of our own are found, and one in thirty of the person's would be lost.</summary>
-    public static bool Garbled(string heard, IReadOnlyCollection<Said> said, bool speaking = false) => Reflex.Match(heard) == null && Far(heard, said) <= (Count(heard) <= 2 ? 0.34 : speaking ? 0.5 : 0.43);
+    public static bool Garbled(string heard, IReadOnlyCollection<Said> said, bool speaking = false, bool partial = false)
+    {
+        if (Reflex.Match(heard) != null) return false;
+        // A noisy prefix like 我才 (0.4 from 奴才) can interrupt playback before the rest of the echo arrives.
+        // Wait for more sound only while speaking. Judge the settled words at the usual, stricter threshold.
+        bool wait = speaking && partial && heard.IsEastAsian();
+        double limit = Count(heard) <= 2 ? (wait ? 0.4 : 0.34) : (speaking ? 0.5 : 0.43);
+        return Far(heard, said) <= limit;
+    }
 
     public static string Strip(string heard, IEnumerable<Said> said)
     {
