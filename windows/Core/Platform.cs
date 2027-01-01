@@ -212,13 +212,16 @@ public sealed class Mouth(IVoice voice)
     /// <param name="voiceAt">When the microphone last heard something.</param>
     public string Without(string heard, double since, double voiceAt, Func<double, double, bool> loud)
     {
-        Note(); var now = Clock.Now; var l = said.Where(s => !(s.End < since - 0.3) && loud(s.At, double.IsNaN(s.End) ? now : s.End + 0.3)).Select(s => new Echo.Said(s.Text, double.IsNaN(s.End) || now - s.End < 0.7, s.Cut, s.At < since - 0.3)).ToList();
+        Note(); var now = Clock.Now; var l = Heard(since, loud).Select(s => new Echo.Said(s.Text, double.IsNaN(s.End) || voiceAt < s.End + 0.35, s.Cut, s.At < since - 0.3)).ToList();
         if (l.Count == 0) return heard; var left = Echo.Strip(heard, l); if (voiceAt >= voice.QuietSince + 0.35 || Reflex.Match(left) != null) return left;
-        // Nobody made a sound after we had finished. Then a single odd word is our own voice, heard wrongly, and so is a text that is no longer than what we said.
-        if (left == heard) return Echo.Count(heard) < 2 || Echo.Garbled(heard, l) ? "" : left;
+        // Nobody made a sound after we had finished. Then a single odd word is our own voice, heard wrongly, and so is what sounds like it, or is no longer than what we said.
+        if (Echo.Count(left) < 2 || Echo.Garbled(left, l, voice.Speaking)) return ""; if (left == heard) return left;
         double spoken = 0; var brief = true; foreach (var s in said.Where(s => l.Any(x => x.Text == s.Text))) { var all = Echo.Syllables(s.Text); if (double.IsNaN(s.End)) { spoken += Math.Min(all, (now - s.At) * 6); brief &= now - s.At < 2.5; } else spoken += all; }
-        return Echo.Count(left) < 2 || brief && Echo.Syllables(heard) <= spoken + 1 ? "" : left;
+        return brief && Echo.Syllables(heard) <= spoken + 1 ? "" : left;
     }
+    IEnumerable<Saying> Heard(double since, Func<double, double, bool> loud) => said.Where(s => !(s.End < since - 0.3) && loud(s.At, double.IsNaN(s.End) ? Clock.Now : s.End + 0.3));
+    /// <summary>Whether all of it was heard while we were speaking ourselves.</summary>
+    public bool Covers(double since, double voiceAt, Func<double, double, bool> loud) { Note(); return voiceAt < voice.QuietSince + 0.35 && Heard(since, loud).Any(); }
     /// <summary>A Chinese voice reads English names as well; an English one skips Chinese, so it is only for sentences that are mostly English.</summary>
     static bool Chinese(string s) { var han = s.Count(c => c > 0x2E80); return Zh ? han > 0 : han * 2 > s.Length; }
 }

@@ -3,7 +3,7 @@ namespace VoiceDive;
 /// <summary>Windows can “improve” what a microphone hears, which helps people and harms the speech model. This shows what each way of listening does to a recording.</summary>
 static class Cable
 {
-    static readonly (string Name, int Category, int Options)[] Ways = [("for speech", 9, 0), ("for nothing in particular", 0, 0), ("raw", 0, 1), ("for calls", 3, 0), ("for voice typing", 14, 0)];
+    static readonly (string Name, int Category, int Options)[] Ways = [("as the app listens", 0, 0), ("for speech", 9, 0)];
     public static async Task<int> Run(string[] a)
     {
         var m = Recogniser.In(a[0]); Directory.CreateDirectory(a[1]); Log.Aloud = false;

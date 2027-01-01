@@ -203,12 +203,15 @@ public static class Echo
     }
     static bool Same(string a, string b) => a == b || a.Length > 3 && b.Length > 3 && Distance(a, b) <= Math.Max(a.Length, b.Length) / 4;
 
-    /// <summary>A short sentence of ours that was heard wrongly as a whole: "I'm here" as "On here". Only for sounds from the time we were speaking.</summary>
-    public static bool Garbled(string heard, IReadOnlyCollection<Said> said)
+    /// <summary>How far this is, by its sound, from the nearest piece of what we said: 0 the same, 1 nothing alike. 奴才遵旨 heard as 我才真挚 is 0.3.</summary>
+    public static double Far(string heard, IEnumerable<Said> said)
     {
-        var h = Tokens(heard); var s = said.SelectMany(u => Tokens(u.Text)).ToList(); if (h.Count > s.Count + 1 || Reflex.Match(heard)?.Command is { } c && (c == Command.Stop || c == Command.Cancel)) return false;
-        string a = string.Concat(h.Select(t => t.Key)), b = string.Concat(s.Select(t => t.Key)); return Distance(a, b) <= 0.5 * Math.Max(a.Length, b.Length);
+        string a = string.Concat(Tokens(heard).Select(t => t.Key)), b = string.Concat(said.SelectMany(u => Tokens(u.Text)).Select(t => t.Key)); var d = new int[b.Length + 1]; if (a.Length == 0) return 0;
+        for (int i = 1; i <= a.Length; i++) { var corner = d[0]; d[0] = i; for (int j = 1; j <= b.Length; j++) { var up = d[j]; d[j] = Math.Min(Math.Min(up, d[j - 1]) + 1, corner + (a[i - 1] == b[j - 1] ? 0 : 1)); corner = up; } }
+        return (double)d.Min() / a.Length;
     }
+    /// <summary>Words of ours that were heard as others: "I'm here" as "On here". Only for sounds from the time we were speaking. The limits are measured: seven of eight of our own are found, and one in thirty of the person's would be lost.</summary>
+    public static bool Garbled(string heard, IReadOnlyCollection<Said> said, bool speaking = false) => Reflex.Match(heard) == null && Far(heard, said) <= (Count(heard) <= 2 ? 0.34 : speaking ? 0.5 : 0.43);
 
     public static string Strip(string heard, IEnumerable<Said> said)
     {
@@ -216,7 +219,13 @@ public static class Echo
         foreach (var u in said)
         {
             var s = Tokens(u.Text); if (s.Count == 0 || h.Count == 0) continue;
-            if (Find(h, s, u) is not { } f) continue;
+            if (Find(h, s, u) is not { } f)
+            {
+                // All of it was heard as other words, up to a comma, and the person went on from there.
+                if (u.Cut || u.Late || h.Count < 3) continue; var ours = string.Concat(s.Select(t => t.Key)); int w = 0; var least = 0.4;
+                for (int n = 2; n < h.Count && n <= s.Count + 2; n++) { if (!heard[h[n - 1].End..h[n].Start].Any(char.IsPunctuation)) continue; var t = string.Concat(h.Take(n).Select(x => x.Key)); var far = (double)Distance(t, ours) / Math.Max(t.Length, ours.Length); if (far <= least) (least, w) = (far, n); }
+                if (w > 0) { h.RemoveRange(0, w); gone = true; } continue;
+            }
             // The end of what was said may have been heard as some other word: "a stand-in" as "a standian".
             var tail = string.Concat(s.Skip(f.To).Select(t => t.Key)); int more = 0;
             if (tail.Length > 2) for (int n = 1; n <= 3 && f.Start + f.Length + n <= h.Count; n++) { var t = string.Concat(h.Skip(f.Start + f.Length).Take(n).Select(x => x.Key)); if (Distance(t, tail) <= Math.Max(t.Length, tail.Length) * 0.4) more = n; }

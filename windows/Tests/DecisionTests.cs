@@ -159,9 +159,17 @@ public class EchoTests
         {
             var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; foreach (var s in said) m.Say(s); v.Speaking = false; v.QuietSince = Clock.Now; return m.Without(heard, from, v.QuietSince + (after ? 1.5 : 0.1), (_, _) => true);
         }
-        foreach (var (heard, said) in new[] { ("我", "我在"), ("也好吧", "写好了"), ("奴才真值", "奴才遵旨"), ("那一撇地打开了", "Notepad打开了"), ("我饰演练的假模型", "我是演练用的假模型") }) Assert.Equal("", Hear(heard, false, said));
+        foreach (var (heard, said) in new[] { ("我", "我在"), ("也好吧", "写好了"), ("奴才真值", "奴才遵旨"), ("那一撇地打开了", "Notepad打开了"), ("我饰演练的假模型", "我是演练用的假模型"), ("无财政指", "奴才遵旨"), ("我才真挚", "奴才遵旨"), ("无财政治", "奴才遵旨"), ("我才真止", "奴才遵旨") }) Assert.Equal("", Hear(heard, false, said));
         Assert.Equal("", Hear("奴才真值，那一撇地打开了", false, "奴才遵旨", "Notepad打开了")); Assert.Equal("往下滑", Hear("奴才真值，往下滑", true, "奴才遵旨")); Assert.Equal("停", Hear("奴才遵旨停", false, "奴才遵旨")); Assert.Equal("打开微信", Hear("打开微信", true, "奴才遵旨"));
+        foreach (var x in new[] { "无财真值，那", "吾才争执，那就", "无财真值，那一撇地打开了" }) Assert.Equal("", Hear(x, false, "奴才遵旨", "Notepad打开了"));
+        Assert.Equal("点第一个", Hear("我才真挚，点第一个", true, "奴才遵旨")); Assert.Equal("打开飞书", Hear("我才真挚，打开飞书", true, "奴才遵旨"));
+        foreach (var x in new[] { "打开微信", "给张三回一句晚点到", "今天星期几", "他刚才说了什么", "写一首关于大海的诗", "关掉它", "点第一个", "下一首", "open WeChat" }) { Assert.Equal(x, Hear(x, false, "奴才遵旨")); Assert.Equal(x, Hear(x, false, "奴才遵旨", "写好了")); Assert.Equal(x, Hear(x, true, "奴才遵旨", "Notepad打开了")); }
     });
+    [Fact] public void WhetherItWasAllHeardWhileSpeaking()
+    {
+        var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; Assert.False(m.Covers(from, from + 0.1, (_, _) => true)); m.Say("Done"); v.Speaking = false; v.QuietSince = Clock.Now;
+        Assert.True(m.Covers(from, v.QuietSince + 0.2, (_, _) => true)); Assert.False(m.Covers(from, v.QuietSince + 0.6, (_, _) => true)); Assert.False(m.Covers(from, v.QuietSince + 0.2, (_, _) => false)); Assert.False(m.Covers(v.QuietSince + 5, v.QuietSince + 5.1, (_, _) => true));
+    }
     [Fact] public void ASentenceStillBeingSaid()
     {
         string Going(string heard, string said) => Echo.Strip(heard, [new(said, Going: true)]);

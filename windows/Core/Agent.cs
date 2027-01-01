@@ -54,6 +54,7 @@ public sealed class Agent
     Job? job; CancellationTokenSource? session; Task opening = Task.CompletedTask;
     readonly Endpointer ends = new(); (string Raw, string Text) tidied = ("", "");
     (string Text, Task<Decision?> Work, CancellationTokenSource Cts)? ahead; (string Text, Brain.Talk Talk)? aheadTalk; (string Text, Decision Decision)? aheadDone;
+    bool talkedOver;               // the last sentence was heard while a reply was being said
     string carry = "";             // the first part of a sentence that was taken as finished too early
     (string Text, double At, int Said)? committed;
     bool acked;                    // whether something was already said for the latest sentence
@@ -198,7 +199,10 @@ public sealed class Agent
         switch (ends.Judge(text, stable, silence, phrase, known?.Finished))
         {
             case Endpointer.Verdict.Speculate: if (!relayed) Speculate(text); break;
-            case Endpointer.Verdict.Commit: Commit(text, stable, silence, phrase ? "phrase" : known == null ? "quiet" : "model"); break;
+            case Endpointer.Verdict.Commit:
+                // A person may talk over a reply once. Twice running, each time done before the reply was, is our own voice heard as something else; an answer to it would be heard again, without end.
+                if (!phrase) { var over = Mouth.Covers(Ear.Since, h.VoiceAt, Ear.Loudly); if (over && talkedOver) { Ear.Consume(); carry = ""; Log.Note("own voice skipped, heard as something else"); return; } talkedOver = over; }
+                Commit(text, stable, silence, phrase ? "phrase" : known == null ? "quiet" : "model"); break;
         }
     }
     /// <summary>Words right after a sentence was taken as finished belong to it, as long as nothing has been done or answered yet: the two parts become one request.</summary>
