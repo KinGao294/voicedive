@@ -1,0 +1,59 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using VoiceDive;
+
+/// <summary>Runs the finished app on a real Windows desktop, speaks to it with recordings, and checks what it does to other windows. The models are made up (see Mock).</summary>
+static partial class Drive
+{
+    [LibraryImport("user32")] private static partial nint GetForegroundWindow();
+    [LibraryImport("user32", EntryPoint = "GetWindowTextW")] private static unsafe partial int GetWindowText(nint w, char* s, int n);
+    [LibraryImport("user32", EntryPoint = "GetClassNameW")] private static unsafe partial int GetClassName(nint w, char* s, int n);
+    [LibraryImport("user32", EntryPoint = "SendMessageW")] private static unsafe partial nint SendMessage(nint w, uint m, nint a, char* s);
+    [LibraryImport("user32", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindowEx(nint parent, nint after, string? cls, string? title);
+    [LibraryImport("user32")] private static partial void keybd_event(byte key, byte scan, uint flags, nuint extra);
+    [LibraryImport("user32")] private static partial int GetSystemMetrics(int i);
+    static unsafe string Title(nint w) { var b = stackalloc char[300]; return new(b, 0, GetWindowText(w, b, 300)); }
+    static unsafe string Class(nint w) { var b = stackalloc char[200]; return new(b, 0, GetClassName(w, b, 200)); }
+    static unsafe string Inside(nint w) { var c = nint.Zero; while ((c = FindWindowEx(w, c, null, null)) != 0) { if (Class(c) is "Edit" or "RichEditD2DPT") { var b = new char[60_000]; fixed (char* p = b) { var n = (int)SendMessage(c, 0x0D, b.Length, p); return new(b, 0, n); } } if (Inside(c) is { Length: > 0 } s) return s; } return ""; }
+
+    static string home = "", shots = ""; static int bad, number;
+    static string LogText() { try { using var f = new FileStream(Path.Combine(home, "VoiceDive.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); using var r = new StreamReader(f); return r.ReadToEnd(); } catch (IOException) { return ""; } }
+    static async Task<bool> Until(double seconds, Func<bool> f) { var end = Clock.Now + seconds; while (Clock.Now < end) { if (f()) return true; await Task.Delay(30); } return f(); }
+    static void Shot(string name)
+    {
+        var file = Path.Combine(shots, $"{++number:00}-{name}.png"); var s = $"Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap {GetSystemMetrics(0)},{GetSystemMetrics(1)}; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0,0,0,0,$b.Size); $b.Save('{file}')";
+        using var p = Process.Start(new ProcessStartInfo("powershell", ["-NoProfile", "-Command", s]) { UseShellExecute = false })!; p.WaitForExit(20_000);
+    }
+    static void Check(bool ok, string what) { Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what}"); if (!ok) bad++; }
+
+    /// <param name="a">the app, a folder with recordings, a folder for pictures and logs, and the language</param>
+    public static async Task<int> Run(string[] a)
+    {
+        var (app, voices, zh) = (Path.GetFullPath(a[0]), a[1], a.ElementAtOrDefault(3) == "zh"); shots = Path.GetFullPath(a[2]); Directory.CreateDirectory(shots); home = Path.Combine(shots, zh ? "资料夹 home" : "home"); var say = Path.Combine(home, "say"); Directory.CreateDirectory(say);
+        File.WriteAllText(Path.Combine(home, "settings.json"), $"{{\"setupDone\": true, \"lang\": \"{(zh ? "zh" : "en")}\"}}"); using var mock = new Mock();
+        var s = new ProcessStartInfo(app) { UseShellExecute = false }; foreach (var (k, v) in new[] { ("VOICEDIVE_HOME", home), ("VOICEDIVE_API", mock.At), ("VOICEDIVE_KEY", "sk-made-up"), ("VOICEDIVE_SAY", say) }) s.Environment[k] = v;
+        using var p = Process.Start(s)!; int from = 0;
+        void Speak(string name) { from = LogText().Length; File.Copy(Path.Combine(voices, name + ".wav"), Path.Combine(say, name + ".tmp")); File.Move(Path.Combine(say, name + ".tmp"), Path.Combine(say, name + ".wav")); }
+        bool Logged(string x) => LogText() is var t && t.Length > from && t.IndexOf(x, from, StringComparison.Ordinal) >= 0;
+        try
+        {
+            Check(await Until(25, () => LogText().Contains("mic on")), "the app starts, loads the speech model and listens"); await Task.Delay(1500); Shot("listening");
+            Speak("open-notepad"); var opened = await Until(14, () => Class(GetForegroundWindow()) == "Notepad"); Check(opened, $"“open Notepad” brings Notepad to the front (now: {Title(GetForegroundWindow())})"); Shot("notepad"); await Task.Delay(2500);
+            Speak("write"); var pad = GetForegroundWindow(); var typed = await Until(14, () => Inside(pad).Contains(zh ? "牛奶" : "milk", StringComparison.OrdinalIgnoreCase)); Check(typed, $"“write …” types into it: “{Inside(pad)}”"); Shot("written"); await Until(5, () => Logged("reply starts")); await Task.Delay(2500);
+
+            var text = Path.Combine(home, "long.txt"); File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => $"Line {i} of a long text to scroll through")); using (Process.Start(new ProcessStartInfo("notepad.exe", [text]) { UseShellExecute = false })) { }
+            await Until(8, () => Title(GetForegroundWindow()).StartsWith("long", StringComparison.Ordinal)); await Task.Delay(1500); Speak("scroll-down"); Check(await Until(12, () => Logged("scrolled at place")), "“scroll down” moves the text"); Shot("scrolled"); await Task.Delay(1500);
+            Speak("question"); Check(await Until(14, () => mock.Asked.Any(x => x.Path == "chat/completions" && x.Body.Contains("long")) && Logged("slow brain first token")), "a question reaches the slow brain, with the window that is in front"); await Task.Delay(700); Shot("answer"); await Task.Delay(2500);
+
+            void Key(byte k, bool up) => keybd_event(k, 0, up ? 2u : 0, 0);
+            async Task Chord() { Key((byte)'Q', false); await Task.Delay(60); Key(0x20, false); await Task.Delay(220); Key(0x20, true); await Task.Delay(40); Key((byte)'Q', true); }
+            from = LogText().Length; await Chord(); Check(await Until(5, () => Logged("session lasted")), "Q + Space ends the session"); await Task.Delay(800); Shot("strip"); var before = Inside(GetForegroundWindow());
+            from = LogText().Length; await Chord(); Check(await Until(6, () => Logged("mic on")), "Q + Space starts another"); await Task.Delay(300); Check(Inside(GetForegroundWindow()) == before, "and types nothing into the window in front");
+            foreach (var c in "QUIZ") { Key((byte)c, false); await Task.Delay(25); Key((byte)c, true); await Task.Delay(60); } Key(0x20, false); Key(0x20, true); await Task.Delay(1300); Check(Inside(GetForegroundWindow()).StartsWith("quiz ", StringComparison.OrdinalIgnoreCase) || Inside(GetForegroundWindow()).Contains("quiz ", StringComparison.OrdinalIgnoreCase), "typing “quiz ” quickly arrives complete");
+            Check(!LogText().Contains("fatal") && !LogText().Contains("error:"), "no errors in the log"); Check(!p.HasExited, "the app is still running"); p.Refresh(); if (!p.HasExited) Console.WriteLine($"     memory {p.WorkingSet64 / 1e6:0} MB, processor {p.TotalProcessorTime.TotalSeconds:0.0} s in {(DateTime.Now - p.StartTime).TotalSeconds:0} s");
+        }
+        finally { if (!p.HasExited) p.Kill(); File.WriteAllLines(Path.Combine(shots, "asked.txt"), mock.Asked.Select(x => x.Path + "\n" + x.Body + "\n")); foreach (var n in Process.GetProcessesByName("notepad")) n.Kill(); }
+        Console.WriteLine(LogText()); return bad == 0 ? 0 : 1;
+    }
+}

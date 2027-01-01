@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <Version>0.2.0</Version>
+    <Product>VoiceDive</Product>
+    <Company>VoiceDive</Company>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Testing=true adds the hooks that let recordings speak for the user. They are never in the app that people get. -->
+    <DefineConstants Condition="'$(Testing)' == 'true'">$(DefineConstants);TESTING</DefineConstants>
+  </PropertyGroup>
+</Project>
