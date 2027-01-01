@@ -121,7 +121,7 @@ public sealed class Agent
 
     void Expect()
     {
-        Ear.Expected = [.. Zh ? new[] { "往下滑", "往上滑", "退下", "打开", "记事本", "设置", "飞书", "微信", "抢红包", "豆包", "B站" } : ["scroll down", "scroll up", "Claude Code", "Write an email"], .. Memory.Book.Words.SelectMany(w => new[] { w.Heard, w.Means }), "Claude", "Codex", "ChatGPT", "Cursor", "Gemini", "Grok", "Grok Bot", "Kimi", "DeepSeek", "YouTube", .. apps.Names.Where(n => n.Length is > 2 and < 20 && !n.IsEastAsian()).Take(60)];
+        Ear.Expected = [.. Zh ? new[] { "往下滑", "往上滑", "退下", "打开", "记事本", "设置", "飞书", "微信", "抢红包", "豆包", "B站" } : ["scroll down", "scroll up", "open", "Open Notepad", "Open Settings", "Open Chrome", "Claude Code", "Write an email"], .. Memory.Book.Words.SelectMany(w => new[] { w.Heard, w.Means }), "Claude", "Codex", "ChatGPT", "Cursor", "Gemini", "Grok", "Grok Bot", "Kimi", "DeepSeek", "YouTube", .. apps.Names.Where(n => n.Length is > 2 and < 20 && !n.IsEastAsian()).Take(60)];
         tidied = ("", ""); ends.Pause = Memory.Book.Pause ?? 1.0;
     }
 

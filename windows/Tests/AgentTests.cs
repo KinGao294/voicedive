@@ -64,6 +64,11 @@ public sealed class AgentTests : IDisposable
         mock.Script = (_, _) => throw new InvalidOperationException(); agent.Spoken("写一份很长的报告"); await Task.Delay(40); Assert.True(agent.Busy); agent.Halt(); Assert.False(agent.Busy); Assert.Empty(acts);
     });
 
+    [Fact] public void WhatIsAskedForByNameIsPressed()
+    {
+        static bool V(string name, string goal) => Gate.Direct(new Click(new("菜单项", name, new(0, 0, 10, 10))), goal, "notepad").Way == Gate.Way.Allow;
+        Assert.True(V("Format", "Click Format.")); Assert.True(V("Merge", "press the merge button")); Assert.False(V("Format", "What does this menu do?")); Assert.False(V("Buy now", "click the picture"));
+    }
     [Fact] public void TheSignInAnswersOnlyItsOwnQuestion()
     {
         Assert.Equal("abc", Link.Code("GET /callback?state=s1&code=abc HTTP/1.1\r\nHost: localhost", "s1")); Assert.Equal("a b/c", Link.Code("GET /callback?code=a%20b%2Fc&state=s1 HTTP/1.1", "s1"));

@@ -38,11 +38,18 @@ public static class Gate
     /// <summary>Whether the user's own words ask for something of consequence.</summary>
     public static bool Asked(string goal) { var g = goal.Low(); return !g.IsEastAsian() ? g.Says(intentsEnglish) || Regex.IsMatch(g, verbs) : IsRisky(g) || g.HasAny(intents) || g.Says(intentsEnglish); }
 
+    /// <summary>"Click Format" asks for that very thing, whatever it is called.</summary>
+    static bool Named(string goal, string name)
+    {
+        var m = Regex.Match(goal.Low(), @"\b(?:click|press|tap|hit|choose|select|pick)\s+(?:on\s+)?(?:the\s+)?(.+?)(?:\s+(?:button|menu|link|tab|item|menu item|option))?[.!]?$");
+        return m.Success && Reflex.Normalize(name) is { Length: > 1 } n && Reflex.Normalize(m.Groups[1].Value) == n;
+    }
+
     /// <summary>What to do with a consequential step when the user does not want to be asked: do it if their own words ask for it, otherwise leave it alone.
     /// The model's opinion of what they want never counts as permission.</summary>
     public static Verdict Direct(Act a, string goal, string app)
     {
-        if (Asked(goal)) return Allow;
+        if (Asked(goal) || a is Act.Click { Item: var b } && Named(goal, b.Name)) return Allow;
         if (a is Act.Key { Combo: { Key: "return", Mods: "" } } && !Chats.Contains(app) && !Terminals.Contains(app)) return Allow;
         if (a is Act.Click { Item: var i } && !IsRisky(i.Name) && i.Name.Low() is not ("确定" or "确认" or "好" or "好的" or "是" or "继续" or "允许" or "ok" or "yes" or "confirm" or "continue" or "allow" or "done")) return Allow;
         return Deny(L($"{a.Summary}这一步你没说要做，我先没动。要做就直接说", $"I held back on “{a.Summary}”, because you didn’t ask for it. Just say so if you want it"));
