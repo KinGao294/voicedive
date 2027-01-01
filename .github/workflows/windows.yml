@@ -1,0 +1,27 @@
+name: Windows
+# Everything that happens is in windows/ci.sh.
+on:
+  push: { branches: [windows, main], paths: ["windows/**", ".github/workflows/windows.yml"] }
+  pull_request: { paths: ["windows/**"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "windows-${{ github.ref }}", cancel-in-progress: true }
+env: { DOTNET_CLI_TELEMETRY_OPTOUT: 1, DOTNET_NOLOGO: 1 }
+defaults: { run: { shell: bash } }
+jobs:
+  work:
+    strategy: { fail-fast: false, matrix: { part: [rules, desktop, sound, package] } }
+    name: ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/cache@v4
+        if: matrix.part != 'rules'
+        with: { path: model, key: speech-model-1 }
+      - run: bash windows/ci.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.part }}", path: out, retention-days: 7, if-no-files-found: ignore }
