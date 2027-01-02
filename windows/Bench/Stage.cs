@@ -19,14 +19,19 @@ public sealed class Stage : IPlatform, IEyes, IHands, IVoice, IKeys, IMicrophone
     public void Pretend(ScreenState s) => State = s with { Version = State.Version + 1 };
     public void Refresh(double after) { }
     public void Mark() { }
-    public double Moved(Rect area) => 1;
+    /// <summary>How much of an area seems to have moved.</summary>
+    public double Changed = 1;
+    public double Moved(Rect area) => Changed;
+    public double Repainted(Rect area) => Changed;
     public Task<Focus> Focus() => Task.FromResult(new Focus());
     public Task<(byte[] Jpeg, Rect Area)?> Picture() => Task.FromResult<(byte[], Rect)?>(null);
     public Task<List<(Pt At, Rect Area)>> ScrollSpots(WindowInfo w, Pt? keep) => Task.FromResult<List<(Pt, Rect)>>([(w.Frame.Center, w.Frame)]);
     public WindowInfo? Front() => State.Front;
+    public WindowInfo? WindowOf(AppEntry a) => State.Windows.FirstOrDefault(w => w.Id == a.Id);
+    public Dictionary<nint, string> Siblings(WindowInfo w) => State.Windows.Where(x => x.Id == w.Id).ToDictionary(x => x.Handle, x => x.Title);
 
     public Action<Act>? Did; int epoch;
-    public bool Dry => true; public int Current => epoch; public void Stop() => epoch++;
+    public bool Dry { get; set; } = true; public int Current => epoch; public void Stop() => epoch++;
     public Task<bool> Perform(Act a, int e) { if (e != epoch) return Task.FromResult(false); Did?.Invoke(a); return Task.FromResult(true); }
     public Task<bool> Scroll(int n, Pt at, double page, int e) => Perform(new Act.Scroll(n), e);
     public Pt? Pointer => null; public Pt? Put => null;

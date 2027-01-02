@@ -15,7 +15,7 @@ app() { dotnet publish windows/App/App.csproj -c Release -v q -p:Testing=$2 -o "
 # Windows reads the English sentences itself; the Chinese ones are in Tests/voices, made with an open voice model.
 voices() {
     ps "Add-Type -AssemblyName System.Speech; \$s = New-Object Speech.Synthesis.SpeechSynthesizer; \$f = New-Object Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono; New-Item -ItemType Directory -Force voices\\en | Out-Null
-        foreach (\$l in @(@('open-notepad', 'Open Notepad.'), @('write', 'Type buy some milk tomorrow.'), @('scroll-down', 'Scroll down.'), @('click', 'Click Format.'), @('web', 'Click weather report.'), @('question', 'What is this text about?'))) { \$s.SetOutputToWaveFile(\"\$pwd\\voices\\en\\\$(\$l[0]).wav\", \$f); \$s.Speak(\$l[1]); \$s.SetOutputToNull() }"
+        foreach (\$l in @(@('open-notepad', 'Open Notepad.'), @('write', 'Type buy some milk tomorrow.'), @('scroll-down', 'Scroll down.'), @('click', 'Click Format.'), @('web', 'Click weather report.'), @('question', 'What is this text about?'), @('close', 'Close this window.'), @('close-tab', 'Close this tab.'))) { \$s.SetOutputToWaveFile(\"\$pwd\\voices\\en\\\$(\$l[0]).wav\", \$f); \$s.Speak(\$l[1]); \$s.SetOutputToNull() }"
     cp -r windows/Tests/voices/* voices/
 }
 

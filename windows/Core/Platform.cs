@@ -25,6 +25,8 @@ public interface IEyes
     /// <summary>Starts watching for movement; Moved then tells how much of an area, from top to bottom, has changed since.</summary>
     void Mark();
     double Moved(Rect area);
+    /// <summary>How much of an area looks different since then.</summary>
+    double Repainted(Rect area);
     Task<Focus> Focus();
     /// <summary>The front window as a small JPEG, for questions that need the actual picture.</summary>
     Task<(byte[] Jpeg, Rect Area)?> Picture();
@@ -32,6 +34,10 @@ public interface IEyes
     Task<List<(Pt At, Rect Area)>> ScrollSpots(WindowInfo w, Pt? keep);
     /// <summary>The program in front at this moment, even if the picture is a little older.</summary>
     WindowInfo? Front();
+    /// <summary>The window of an app, in front or not.</summary>
+    WindowInfo? WindowOf(AppEntry a);
+    /// <summary>The visible windows of the same program as this one, by their handles, with their titles.</summary>
+    Dictionary<nint, string> Siblings(WindowInfo w);
 }
 
 /// <summary>The only place that sends mouse and keyboard events. Every event re-checks the stop counter.</summary>

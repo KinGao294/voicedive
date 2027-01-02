@@ -36,6 +36,7 @@ sealed class Sight(PC pc) : IEyes
     double fastUntil;
     public void Mark() { lock (seeing) { canvas.Touched.Clear(); fastUntil = Clock.Now + 0.8; } }
     public double Moved(Rect area) { lock (seeing) { fastUntil = Clock.Now + 0.3; return canvas.Share(area); } }
+    public double Repainted(Rect area) { lock (seeing) { fastUntil = Clock.Now + 0.3; return canvas.Part(area); } }
     public void Refresh(double after) => Schedule(after);
     /// <summary>Waits for quiet, but never longer than half a second while something keeps moving.</summary>
     void Schedule(double delay) { lock (gate) { var now = Clock.Now; if (when == double.MaxValue) first = now; when = now + Math.Min(delay, Math.Max(0, first + 0.5 - now)); } due.Set(); }
@@ -108,6 +109,11 @@ sealed class Sight(PC pc) : IEyes
         });
         return found;
     }
+    public Dictionary<nint, string> Siblings(WindowInfo w)
+    {
+        var o = new Dictionary<nint, string>(); var pid = Native.Pid(w.Handle); if (pid == 0) pid = w.Pid;
+        Native.Windows(h => { if ((Listed(h) || h == w.Handle && Native.IsIconic(h)) && (Native.Pid(h) is var p && (p == pid || p == w.Pid) || w.Id.Length > 0 && About(h)?.Id == w.Id)) o[h] = Native.Title(h); return true; }); return o;
+    }
     WindowInfo? Minimized(nint h)
     {
         var pid = Native.Pid(h); if (pid == 0 || pid == Environment.ProcessId) return null;
@@ -124,8 +130,8 @@ sealed class Sight(PC pc) : IEyes
         var windows = Windows(front); List<ScreenItem> items = []; var hidden = Gate.Hidden.Contains(front.Id);
         if (!hidden)
         {
-            items = Controls(front); var labelled = items.Count(i => i.Kind != "文字");
-            if (labelled < 25 && on)
+            items = Controls(front);
+            if (on && Seeing.NeedsReading(items, front.Frame))
             {
                 var lines = Letters(front); var known = items.ToList();
                 items.AddRange(lines.Where(t => !known.Any(k => k.Frame.Contains(t.Center) && k.Frame.H < 80 * Native.Scale(front.Handle) && (k.Name.Contains(t.Name, StringComparison.Ordinal) || t.Name.Contains(k.Name, StringComparison.Ordinal)))));
@@ -349,6 +355,8 @@ sealed unsafe class Shot
         var inside = Enumerable.Range(0, Cols * Rows).Where(i => area.Contains(Tile(i).Center)).ToList(); var rows = inside.Select(i => i / Cols).Distinct().Count();
         return rows == 0 ? 0 : (double)inside.Where(Touched.Contains).Select(i => i / Cols).Distinct().Count() / rows;
     }
+    /// <summary>How much of an area has changed altogether. A scroll bar that lights up touches every row, but hardly any of the area.</summary>
+    public double Part(Rect area) { var inside = Enumerable.Range(0, Cols * Rows).Where(i => area.Contains(Tile(i).Center)).ToList(); return inside.Count == 0 ? 0 : (double)inside.Count(Touched.Contains) / inside.Count; }
     /// <summary>The part that changed since this was last asked.</summary>
     public Rect Changed()
     {

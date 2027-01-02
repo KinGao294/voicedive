@@ -137,6 +137,29 @@ public static class Reflex
         return m.Groups[1].Value == "down" ? n : -n;
     }
 
+    /// <summary>Whether the user's own words ask for something to be closed.</summary>
+    public static bool WantsClosed(string s)
+    {
+        if (!s.IsEastAsian()) return s.Like(@"\b(?:close|quit|exit)\b") && !s.Like(@"\b(?:don['’]?t|do not|never)\s+(?:close|quit|exit)\b");
+        return s.Like("关闭|关掉|关上|关了|关一下|关下|叉掉|退出|把.+关|[帮给]我关|^关(?!注|于|机|键|心|系|联|节)") && !s.Like("(?:不要|别|不用|先别|不能)(?:给我|把.*)?(?:关|叉|退出)");
+    }
+    /// <summary>"关闭这个公众号文章", "把这个窗口关了", "close this tab", "退出微信". Nothing when the words leave open what is meant ("关掉它", "关闭弹窗"); then the model looks at the screen.</summary>
+    static Act? Closing(string t, IReadOnlyList<WindowInfo>? windows, Func<string, string?>? resolveApp)
+    {
+        if (t.Length > 40) return null;
+        string? Inside(string p) => Regex.Match(t, p) is { Success: true } m ? m.Groups[1].Value : null;
+        if ((Inside("^(?:退出|quit|exit)(.+)$") ?? Inside("^(?:把|将)(.+?)(?:给我|给)?退出$")) is { } q) return (resolveApp?.Invoke(q) ?? resolveApp?.Invoke(Bare(q))) is { } app ? new Act.Quit(app) : null;
+        if ((Inside("^(?:关闭|关掉|关上|关了|叉掉|关(?!注|于|机|键|心|系|联|节)|close)(?:一下)?(.+)$") ?? Inside("^(?:把|将)(.+?)(?:给我|给)?(?:关闭|关掉|关上|关|叉掉)$")) is not { } n) return null;
+        const string these = "(?:这个|那个|这一个|这篇|那篇|这一篇|这条|这张|这份|这|那|当前|现在|最前面|前面|眼前|打开|正在看|我|的)*", that = "(?:the|this|that|my|current|front|browser|web)*";
+        bool Fits(string p) => Regex.IsMatch(n, $"^(?:{p})$");
+        if (Fits(these + "(?:标签页?|tab页?|网页|页面|(?:公众号)?文章|公众号|推文|帖子|文档|文件|图片|小程序)") || Fits(that + "(?:tab|page|webpage|website|site|article|post|document|doc|file|picture|image)")) return new Act.ClosePage();
+        if (Fits(these + "窗口?") || Fits(that + "window")) return new Act.CloseWindow();
+        // An app by its name. Only one that has a window, so that "关掉蓝牙" still means the switch.
+        var name = n.EndsWith("的窗口", StringComparison.Ordinal) ? n[..^3] : n.EndsWith("窗口", StringComparison.Ordinal) ? n[..^2] : n;
+        foreach (var a in new[] { name, Bare(name) }) if ((windows?.FirstOrDefault(w => Normalize(w.App) == a) ?? (resolveApp?.Invoke(a) is { } r ? windows?.FirstOrDefault(w => w.App == r) : null)) is { } w) return new Act.CloseWindow(w);
+        return null;
+    }
+
     static readonly string[] openPrefixes = ["打开", "切换到", "切到", "启动", "回到", "去", "open", "switchbackto", "switchto", "launch", "start", "gobackto", "goto", "bringup"];
     /// <summary>The name without "the" or "app" around it.</summary>
     static string Bare(string n)
@@ -156,6 +179,7 @@ public static class Reflex
         if (Scroll(t) is { } n) return (new Command.Do(new Act.Scroll(n)), 0.12);
         if (Voice(t) is { } on) return (new Command.Voice(on), 0.2);
         if (Appearance(t) is { } dark) return (new Command.Do(new Act.Appearance(dark)), 0.2);
+        if (Closing(t, windows, resolveApp) is { } shut) return (new Command.Do(shut), 0.3);
         foreach (var p in openPrefixes)
         {
             if (t.Length <= p.Length || !t.StartsWith(p, StringComparison.Ordinal)) continue;

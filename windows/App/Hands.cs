@@ -31,6 +31,9 @@ sealed class Hands(PC pc) : IHands
             case Act.Scroll s: return Wheel(s.N, Pointer ?? default, 700, e);
             case Act.Volume v: for (int i = 0; i < Math.Max(1, Math.Abs(v.N) / 2); i++) { Tap(v.N > 0 ? 0xAF : 0xAE); Thread.Sleep(8); } return true;
             case Act.Appearance l: return Look(l.Dark);
+            case Act.ClosePage: return Press(new("w", "ctrl"), e);
+            case Act.CloseWindow { Window: var w }: return (w ?? pc.Sight.Front()) is { } shut && Close(shut.Handle);
+            case Act.Quit q: return pc.Apps.Find(q.App) is { } app && pc.Sight.WindowOf(app) is { } one && pc.Sight.Siblings(one).Keys.Append(one.Handle).Distinct().Count(Close) > 0;
             default: return false;
         }
     }
@@ -53,6 +56,8 @@ sealed class Hands(PC pc) : IHands
         });
         return true;
     }
+    /// <summary>The same as its X button, so it can still ask about unsaved work. Doing that to the desktop or the taskbar would offer to shut the PC down.</summary>
+    static bool Close(nint h) => h != 0 && Native.Class(h) is not ("Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") && Native.PostMessage(h, 0x112, 0xF060, 0);
     /// <summary>Opens an address in the browser the user has in front, otherwise in the usual one.</summary>
     bool Visit(string s)
     {

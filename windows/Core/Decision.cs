@@ -35,6 +35,12 @@ public static class Candidates
         var o = new List<Act>(Number([.. scored.OrderByDescending(x => x.Score).ThenBy(x => x.At).Take(limit).OrderBy(x => x.At).Select(x => x.Item)]).Select(i => new Act.Click(i)));
         o.AddRange(state.Windows.Skip(1).Take(8).Select(w => new Act.FocusWindow(w)));
         o.AddRange((apps ?? []).Where(a => Overlap(g, a) > 0.3).Take(5).Select(a => new Act.OpenApp(a)));
+        // Without these the model takes the nearest thing it is offered, Escape or the way back, and calls it closed.
+        if (Reflex.WantsClosed(goal))
+        {
+            o.Add(new Act.ClosePage()); if (goal.Contains('窗') || goal.Like(@"\bwindow\b")) o.Add(new Act.CloseWindow());   // a whole window may hold thirty tabs
+            if (state.App.Length > 0 && (Overlap(g, state.App) > 0.3 || goal.HasAny("应用", "软件", "程序") || goal.Like(@"\bapp\b"))) o.Add(new Act.Quit(state.App));
+        }
         o.AddRange([new Act.Scroll(6), new Act.Scroll(-6), new Act.Key(Act.Back), new Act.Key(new("escape"))]);
         return o;
     }

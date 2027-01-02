@@ -91,8 +91,15 @@ public abstract record Act
     public sealed record Volume(int N) : Act;
     /// <summary>Dark (true) or light (false) look of the whole PC.</summary>
     public sealed record Appearance(bool Dark) : Act;
+    /// <summary>Closes what is in front inside a window: a tab, a page, a document.</summary>
+    public sealed record ClosePage : Act;
+    /// <summary>Closes a whole window; null is the one in front.</summary>
+    public sealed record CloseWindow(WindowInfo? Window = null) : Act;
+    /// <summary>Closes every window of an app. What it does then, leave or stay beside the clock, is its own affair.</summary>
+    public sealed record Quit(string App) : Act;
 
     public static readonly KeyCombo Back = new("left", "alt"), Minimize = new("minimize");
+    public bool Closes => this is ClosePage or CloseWindow or Quit;
 
     public string Summary
     {
@@ -111,6 +118,9 @@ public abstract record Act
                 case Type { Text: var s }: var x = $"“{s.Head(40)}{(s.Length > 40 ? "…" : "")}”"; return L("输入" + x, "Type " + x);
                 case Scroll s: return s.N > 0 ? L("往下滚动", "Scroll down") : L("往上滚动", "Scroll up");
                 case Appearance a: return a.Dark ? L("换成深色模式", "Switch to dark mode") : L("换成浅色模式", "Switch to light mode");
+                case ClosePage: return L("关闭最前面的标签页、网页、文章或文档", "Close the tab, page, article or document in front");
+                case CloseWindow { Window: var w }: return w == null ? L("关闭最前面的整个窗口", "Close the whole front window") : L($"关闭{w.App}的窗口", $"Close the window of {w.App}");
+                case Quit q: return L($"退出{q.App}", $"Quit {q.App}");
                 case Volume v: return v.N > 0 ? L("调大音量", "Turn the volume up") : L("调小音量", "Turn the volume down");
                 default: return "";
             }
@@ -125,6 +135,8 @@ public abstract record Act
         Type => L("写好了", "It’s written"),
         Appearance a => a.Dark ? L("换成深色了", "Dark mode is on") : L("换成浅色了", "Light mode is on"),
         Click => L("办好了", "Done"),
+        ClosePage or CloseWindow => L("关掉了", "Closed"),
+        Quit q => L($"{q.App}关掉了", $"{q.App} is closed"),
         _ => null,
     };
 }

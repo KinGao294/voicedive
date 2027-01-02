@@ -66,6 +66,7 @@ static unsafe partial class Native
     [LibraryImport("user32")] public static partial uint GetRawInputData(nint raw, uint what, void* data, ref uint size, uint header);
     [LibraryImport("user32", EntryPoint = "SendNotifyMessageW", StringMarshalling = StringMarshalling.Utf16)][return: MarshalAs(UnmanagedType.Bool)] public static partial bool SendNotifyMessage(nint w, uint m, nint wp, string l);
     [LibraryImport("user32")][return: MarshalAs(UnmanagedType.Bool)] public static partial bool AllowSetForegroundWindow(int pid);
+    [LibraryImport("user32", EntryPoint = "PostMessageW")][return: MarshalAs(UnmanagedType.Bool)] public static partial bool PostMessage(nint w, uint m, nint wp, nint l);
     [LibraryImport("shcore")] public static partial int GetDpiForMonitor(nint m, int kind, out uint x, out uint y);
     [LibraryImport("user32", EntryPoint = "GetMonitorInfoW")][return: MarshalAs(UnmanagedType.Bool)] internal static partial bool GetMonitorInfo(nint m, int* info);
     [LibraryImport("gdi32")] public static partial nint CreateCompatibleDC(nint dc);

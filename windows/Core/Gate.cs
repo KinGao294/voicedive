@@ -50,6 +50,8 @@ public static class Gate
     public static Verdict Direct(Act a, string goal, string app)
     {
         if (Asked(goal) || a is Act.Click { Item: var b } && Named(goal, b.Name)) return Allow;
+        // Closing is all that "关掉" allows: the buttons of a window that asks back stay with the user.
+        if (Reflex.WantsClosed(goal) && (a.Closes || a is Act.Key { Combo: { Key: "w", Mods: "ctrl" } } || a is Act.Key { Combo: { Key: "q", Mods: "ctrl" } or { Key: "f4", Mods: "alt" } } && (goal.HasAny("退出", "应用", "软件", "程序", "窗") || goal.Like(@"\b(?:quit|exit|app|window)\b")))) return Allow;
         if (a is Act.Key { Combo: { Key: "return", Mods: "" } } && !Chats.Contains(app) && !Terminals.Contains(app)) return Allow;
         if (a is Act.Click { Item: var i } && !IsRisky(i.Name) && i.Name.Low() is not ("确定" or "确认" or "好" or "好的" or "是" or "继续" or "允许" or "ok" or "yes" or "confirm" or "continue" or "allow" or "done")) return Allow;
         return Deny(L($"{a.Summary}这一步你没说要做，我先没动。要做就直接说", $"I held back on “{a.Summary}”, because you didn’t ask for it. Just say so if you want it"));
@@ -76,6 +78,7 @@ public static class Gate
                 // Win+R and the like start programs and change the system; they are for the user's own fingers.
                 if (!userSaidIt && k.Has("win") && k.Key is not ("tab" or "d" or "s" or "left" or "right" or "up" or "down")) return Ask(a.Summary);
                 break;
+            case Act.ClosePage or Act.CloseWindow or Act.Quit: if (!userSaidIt) return Ask(a.Summary); break;
             case Act.OpenUrl { Url: var u }:
                 if (!(Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme is "http" or "https" || Page.IsForm(u))) return Deny(L("只能打开网页地址", "I can only open web addresses"));
                 break;
