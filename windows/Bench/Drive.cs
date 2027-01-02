@@ -107,7 +107,7 @@ static partial class Drive
                 Front("Untitled"); Front("*Untitled"); await Task.Delay(500); await Speak("click"); Check(await Until(12, Menu), "“click Format” opens that menu"); Shot("clicked");
                 keybd_event(0x1B, 0, 0, 0); keybd_event(0x1B, 0, 2, 0); await Task.Delay(1500); if (!LogText()[from..].Contains("utterance")) Console.WriteLine("     not heard");
             }
-            var text = Path.Combine(home, "long.txt"); File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => $"Line {i} of a long text to scroll through")); using (Process.Start(new ProcessStartInfo("notepad.exe", [text]) { UseShellExecute = false })) { }
+            var text = Path.Combine(home, "long.txt"); File.WriteAllLines(text, Enumerable.Range(1, 400).Select(i => $"Line {i} of a long text: " + string.Join(" ", Enumerable.Range(1, 2 + i * 7 % 5).Select(k => "milk tea paper window garden seven".Split(' ')[(i * 5 + k * i) % 6])))); using (Process.Start(new ProcessStartInfo("notepad.exe", [text]) { UseShellExecute = false })) { }
             await Until(8, () => Front("long")); await Task.Delay(1500); await Speak("scroll-down"); Check(await Until(12, () => Logged("scrolled at place")), "“scroll down” moves the text"); Shot("scrolled"); await Task.Delay(1500);
             await Speak("question"); Check(await Until(14, () => mock.Asked.Any(x => x.Path == "chat/completions" && x.Body.Contains("long")) && Logged("slow brain first token")), "a question reaches the slow brain, with the window that is in front"); await Task.Delay(700); Shot("answer"); await Task.Delay(2500);
             if (aloud)

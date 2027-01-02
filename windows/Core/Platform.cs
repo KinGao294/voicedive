@@ -60,6 +60,8 @@ public interface IMicrophone
     /// <summary>Delivers 16 kHz mono in pieces of 20 ms until it is stopped. Throws a HearingException with the reason when there is no sound to be had.</summary>
     void Start(Action<float[]> frame);
     void Stop();
+    /// <summary>The energy of the last piece before the PC's own sound was taken out of it, while the microphone is still learning to do that. 0 otherwise.</summary>
+    double Before => 0;
 }
 public sealed class HearingException(string why) : Exception(why);
 
@@ -216,10 +218,12 @@ public sealed class Mouth(IVoice voice)
     /// <param name="since">When the text begins.</param>
     /// <param name="loud">Whether the microphone heard anything between two moments.</param>
     /// <param name="voiceAt">When the microphone last heard something.</param>
-    public string Without(string heard, double since, double voiceAt, Func<double, double, bool> loud)
+    /// <param name="ours">Whether what the microphone heard between two moments was nearly all the PC itself.</param>
+    public string Without(string heard, double since, double voiceAt, Func<double, double, bool> loud, Func<double, double, bool>? ours = null)
     {
         Note(); var now = Clock.Now; var l = Heard(since, loud).Select(s => new Echo.Said(s.Text, double.IsNaN(s.End) || voiceAt < s.End + 0.35, s.Cut, s.At < since - 0.3)).ToList();
         if (l.Count == 0) return heard; var left = Echo.Strip(heard, l); if (voiceAt >= voice.QuietSince + 0.35 || Reflex.Match(left) != null) return left;
+        if (ours?.Invoke(since, voiceAt + 0.05) == true) return "";
         // Nobody made a sound after we had finished. Then a single odd word is our own voice, heard wrongly, and so is what sounds like it, or is no longer than what we said.
         if (Echo.Count(left) < 2 || Echo.Garbled(left, l, voice.Speaking)) return ""; if (left == heard) return left;
         double spoken = 0; var brief = true; foreach (var s in said.Where(s => l.Any(x => x.Text == s.Text))) { var all = Echo.Syllables(s.Text); if (double.IsNaN(s.End)) { spoken += Math.Min(all, (now - s.At) * 6); brief &= now - s.At < 2.5; } else spoken += all; }

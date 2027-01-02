@@ -9,6 +9,7 @@ namespace VoiceDive;
 /// <param name="cancel">take out what the PC itself is playing</param>
 sealed class Microphone(int category = 0, int options = 0, bool cancel = true) : IMicrophone
 {
+    public double Before { get; private set; }
     const int Rate = 16000, Piece = 320; (string Mic, string Speaker, double Drift) clocks;
 #if TESTING
     /// <summary>A voice in the room that does not come from the speaker.</summary>
@@ -59,7 +60,7 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
         client.Initialize(0, 0x80000000 | 0x08000000 | 0x00040000, 1_000_000, 0, ref format, 0); using var tick = new AutoResetEvent(false); client.SetEventHandle(tick.SafeWaitHandle.DangerousGetHandle());
         var capture = (Com.ICapture)client.GetService(typeof(Com.ICapture).GUID); client.Start(); ready.TrySetResult(null); var piece = new float[Piece]; int n = 0; var looked = Clock.Now;
         Speaker? speaker = null; Canceller? echo = null; float[] heard = new float[1600], clean = new float[Canceller.Hop]; double told = Clock.Now;
-        void Give(float x) { piece[n++] = x; if (n == Piece) { frame(piece); piece = new float[Piece]; n = 0; } }
+        double before = 0; void Give(float x) { piece[n++] = x; if (n == Piece) { Before = before; before = 0; frame(piece); piece = new float[Piece]; n = 0; } }
         void Connect()
         {
             speaker?.Dispose(); speaker = null; if (!cancel) return;
@@ -87,7 +88,7 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
                     if (echo != null) echo.Hear(heard.AsSpan(0, count), When(clock, flags, count)); else for (int i = 0; i < count; i++) Give(heard[i]);
                     capture.ReleaseBuffer(count);
                 }
-                while (echo?.Next(clean) == true) foreach (var x in clean) Give(x);
+                while (echo?.Next(clean) == true) { before += echo.Before; foreach (var x in clean) Give(x); }
                 if (Clock.Now - looked > 2) { looked = Clock.Now; if (all.Default(1, 0).Id() != id) { Log.Note("another microphone is the usual one now"); return; } if (cancel && Speaker.Usual(all) != (speaker?.Id ?? "")) Connect(); }
                 if (echo != null && Clock.Now - told > 20) Tell();
             }

@@ -165,6 +165,12 @@ public class EchoTests
         Assert.Equal("点第一个", Hear("我才真挚，点第一个", true, "奴才遵旨")); Assert.Equal("打开飞书", Hear("我才真挚，打开飞书", true, "奴才遵旨"));
         foreach (var x in new[] { "打开微信", "给张三回一句晚点到", "今天星期几", "他刚才说了什么", "写一首关于大海的诗", "关掉它", "点第一个", "下一首", "open WeChat" }) { Assert.Equal(x, Hear(x, false, "奴才遵旨")); Assert.Equal(x, Hear(x, false, "奴才遵旨", "写好了")); Assert.Equal(x, Hear(x, true, "奴才遵旨", "Notepad打开了")); }
     });
+    /// <summary>At the start of a session the echo canceller leaves a little of the first replies, blurred, and it is heard as anything. Really happened: 奴才遵旨 as 摩擦产品.</summary>
+    [Fact] public void WhatIsLeftOfOurVoiceIsNobody()
+    {
+        string Hear(string heard, bool ours, double after) { var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; m.Say("奴才遵旨"); v.Speaking = false; v.QuietSince = Clock.Now; return m.Without(heard, from, v.QuietSince + after, (_, _) => true, (_, _) => ours); }
+        Assert.Equal("", Hear("摩擦产品", true, 0.1)); Assert.Equal("摩擦产品", Hear("摩擦产品", false, 0.1)); Assert.Equal("停", Hear("停", true, 0.1)); Assert.Equal("给张三回一句", Hear("给张三回一句", true, 1));
+    }
     [Fact] public void WhetherItWasAllHeardWhileSpeaking()
     {
         var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; Assert.False(m.Covers(from, from + 0.1, (_, _) => true)); m.Say("Done"); v.Speaking = false; v.QuietSince = Clock.Now;

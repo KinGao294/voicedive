@@ -57,6 +57,11 @@ public class CancellerTests
     {
         var far = talk.Value; var person = Wav("zh/question.wav"); var said = new float[far.Length]; person.CopyTo(said, from); var same = Same(said, Run(new(), said, far), from, from + person.Length); Assert.True(same > least, $"the same by {same * 100:0.0} %");
     }
+    /// <summary>While it is still learning it tells how loud everything was, so that the little it leaves is not taken for a person.</summary>
+    [Fact] public void ItTellsWhileItIsLearning()
+    {
+        var far = talk.Value; var mic = Echo(far, 500, 0.5); var c = new Canceller(); Run(c, mic[..16_000], far[..16_000]); Assert.True(c.Before > 0); c = new(); Run(c, mic, far); Assert.Equal(0, c.Before);
+    }
     /// <summary>A reply, a minute without one, and the next. Windows lets the speaker hiss by one step in between, and learning from that is how everything was forgotten on a real PC.</summary>
     [Fact] public void ItRemembersThroughThePauses()
     {

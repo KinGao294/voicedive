@@ -171,7 +171,7 @@ public sealed class Agent
         if (h.Text != tidied.Raw) tidied = (h.Text, Tidy(h.Text));
         var words = tidied.Text;
         if (Reflex.Normalize(words).Length == 0) return;
-        var theirs = Mouth.Without(words, Ear.Since, h.VoiceAt, Ear.Loudly);
+        var theirs = Mouth.Without(words, Ear.Since, h.VoiceAt, Ear.Loudly, Ear.Ours);
         if (theirs.Length < words.Length)
         {
             if (theirs.Length == 0) { if (now - h.ChangedAt > 0.8 && !Mouth.Speaking) { Ear.Consume(); Log.Note("own voice skipped"); } return; }

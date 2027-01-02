@@ -8,13 +8,15 @@ public sealed class Canceller
 {
     public const int Hop = 256; const int N = 2 * Hop, Bins = Hop + 1, Parts = 25;   // the sound may take 0.4 s from being played to its last echo, which is enough for a Bluetooth speaker
     const float Keep = 0.99f, Unknown = 0.1f;
-    readonly float[] xr = new float[Parts * Bins], xi = new float[Parts * Bins], wr = new float[Parts * Bins], wi = new float[Parts * Bins], unsure = new float[Parts * Bins], near = new float[Bins]; int at, turn, wrong, awake;
+    readonly float[] xr = new float[Parts * Bins], xi = new float[Parts * Bins], wr = new float[Parts * Bins], wi = new float[Parts * Bins], unsure = new float[Parts * Bins], near = new float[Bins]; int at, turn, wrong, awake, taught;
     readonly float[] played = new float[N], re = new float[N], im = new float[N], speaker = new float[Hop]; readonly Fft fft = new(N);
     double before = 1e-9, after = 1e-9, cross, most;
     /// <param name="drift">how far the two clocks run apart, if that is known from last time</param>
     public Canceller(double drift = 0) { rate = drift / 1e6; Array.Fill(unsure, Unknown); Array.Fill(gain, 1f); }
     /// <summary>Somebody turned the volume up, moved the PC, or a piece of sound went missing: what was learned no longer holds.</summary>
-    void Forget() { Array.Clear(wr); Array.Clear(wi); Array.Fill(unsure, Unknown); wrong = 0; cross = most = 0; }
+    void Forget() { Array.Clear(wr); Array.Clear(wi); Array.Fill(unsure, Unknown); wrong = taught = 0; cross = most = 0; }
+    /// <summary>The energy of the last block before anything was taken out of it, as long as there is still much to learn: words in the little that is left of it then are likely the speaker's. 0 afterwards, when what is left is a person.</summary>
+    public double Before { get; private set; }
 
     /// <summary>By how many dB the speaker has been turned down since this was last asked, for the log.</summary>
     public double Less { get { var l = 10 * Math.Log10(before / after); before = after = 1e-9; return l; } }
@@ -37,7 +39,7 @@ public sealed class Canceller
         Span<float> er = stackalloc float[Bins], ei = stackalloc float[Bins]; Ahead(e, er, ei); Ahead(y, yr, yi); Follow(er, ei, yr, yi);
         for (int k = 0; k < Bins; k++) near[k] = 0.8f * near[k] + 0.2f * (er[k] * er[k] + ei[k] * ei[k]);
         // Learn from it: fast where the way of the sound is still unknown, hardly at all where somebody speaks. And not from a speaker that is quiet: Windows lets it hiss too softly to be heard, and what was learned would fade away.
-        double now = 0; foreach (var v in speaker) now += v * v; awake = now > Hop * 1e-7 ? Parts : awake - 1;
+        double now = 0; foreach (var v in speaker) now += v * v; awake = now > Hop * 1e-7 ? Parts : awake - 1; if (awake == Parts) taught++; Before = taught < Rate * 4 / Hop && awake > 0 ? heard : 0;
         for (int p = 0; p < Parts && awake > 0; p++)
         {
             int x = (at + p) % Parts * Bins, w = p * Bins;
@@ -77,7 +79,7 @@ public sealed class Canceller
     // MARK: two clocks
 
     const int Rate = 16000, Ring = 32768, Taps = 16, Steps = 128;
-    const int Lead = Rate / 100, Patience = Rate * 6 / 100;   // the speaker is read a little ahead, because no clock is exact and an echo cannot come before its sound; and a piece that is late is waited for, but not for long
+    const int Lead = Rate / 50, Patience = Rate * 6 / 100;   // the speaker is read a little ahead, because no clock is exact and an echo cannot come before its sound; and a piece that is late is waited for, but not for long
     readonly float[] ring = new float[Ring], ears = new float[Ring], mic = new float[Hop]; long wrote, got, done, alive = -Ring; (long N, double At) sound, ear; double reads = -1, rate; int off; static readonly float[] between = Between();
     /// <summary>How much faster the clock of the speaker runs than that of the microphone, in parts per million.</summary>
     public double Drift => rate * 1e6;
@@ -95,7 +97,7 @@ public sealed class Canceller
         {
             if (reads < 0) Place(due);
             if (wrote < reads + Hop * (1 + rate) + Taps / 2 && got - done < Hop + Patience) return false;
-            off = Math.Abs(reads - due) > Lead * 2 ? off + 1 : 0; if (off > 16 || Math.Abs(reads - due) > Ring / 4) Place(due);   // sound went missing on one of the two sides
+            off = Math.Abs(reads - due) > Lead ? off + 1 : 0; if (off > 16 || Math.Abs(reads - due) > Ring / 4) Place(due);   // sound went missing on one of the two sides
         }
         for (int i = 0; i < Hop; i++) mic[i] = ears[(int)(done + i & (Ring - 1))]; done += Hop; if (gone) { Array.Clear(speaker); reads = -1; } else Take(speaker); Process(mic, o); return true;
     }

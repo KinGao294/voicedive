@@ -36,5 +36,6 @@ sealed class Keeping(IMicrophone of, string file) : IMicrophone
         of.Start(s => { var b = new byte[s.Length * 2]; for (int i = 0; i < s.Length; i++) BitConverter.TryWriteBytes(b.AsSpan(i * 2), (short)Math.Clamp(s[i] * 32767, -32768, 32767)); o.Write(b); var now = Clock.Now; if (now - last > 0.15) Log.Note($"test: {(now - last) * 1000:0} ms without sound"); last = now; frame(s); });
     }
     public void Stop() => of.Stop();
+    public double Before => of.Before;
 }
 #endif
