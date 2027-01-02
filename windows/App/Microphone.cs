@@ -42,6 +42,11 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
             for (int i = 0; i < 20 && Mine(mine); i++) Thread.Sleep(50); if (!Mine(mine)) return;
         }
     }
+#if TESTING
+    /// <summary>Everything that came from the microphone and from the speaker, in the order in which it came, to go through it again elsewhere.</summary>
+    public static BinaryWriter? Trace;
+    public static unsafe void Traced(char from, long clock, short* s, int count, bool quiet) { if (Trace == null) return; Trace.Write((byte)from); Trace.Write(clock); Trace.Write(System.Diagnostics.Stopwatch.GetTimestamp()); Trace.Write(count); if (quiet) Trace.Write(new byte[count * 2]); else Trace.Write(new ReadOnlySpan<byte>(s, count * 2)); }
+#endif
     unsafe void Listen(Action<float[]> frame, int mine, TaskCompletionSource<Exception?> ready)
     {
         var all = (Com.IDevices)new Com.Devices(); var device = all.Default(1, 0); var id = device.Id(); var client = (Com.IClient)device.Activate(typeof(Com.IClient).GUID, 23, 0);
@@ -67,7 +72,10 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
                 if (speaker != null) try { speaker.Read(echo!); } catch (COMException) { speaker.Dispose(); speaker = null; }   // pulled out; the next look finds the new one
                 while (capture.GetNextPacketSize() > 0)
                 {
-                    capture.GetBuffer(out var data, out var count, out var flags, out _, out _); var s = (short*)data;
+                    capture.GetBuffer(out var data, out var count, out var flags, out _, out var clock); var s = (short*)data;
+#if TESTING
+                    Traced('M', clock, s, count, (flags & 2) != 0);
+#endif
                     for (int i = 0; i < count; i++)
                     {
                         var x = (flags & 2) != 0 ? 0 : s[i] / 32768f;
@@ -107,7 +115,10 @@ sealed class Speaker : IDisposable
         Fill();
         while (capture.GetNextPacketSize() > 0)
         {
-            capture.GetBuffer(out var data, out var count, out var flags, out _, out _); if (s.Length < count) s = new float[count];
+            capture.GetBuffer(out var data, out var count, out var flags, out _, out var clock); if (s.Length < count) s = new float[count];
+#if TESTING
+            Microphone.Traced('S', clock, (short*)data, count, (flags & 2) != 0);
+#endif
             for (int i = 0; i < count; i++) s[i] = (flags & 2) != 0 ? 0 : ((short*)data)[i] / 32768f; c.Play(s.AsSpan(0, count)); capture.ReleaseBuffer(count);
         }
     }
