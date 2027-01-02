@@ -59,12 +59,12 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
         var format = new Com.Format { Tag = 1, Channels = 1, Rate = Rate, Bytes = Rate * 2, Block = 2, Bits = 16 };
         client.Initialize(0, 0x80000000 | 0x08000000 | 0x00040000, 1_000_000, 0, ref format, 0); using var tick = new AutoResetEvent(false); client.SetEventHandle(tick.SafeWaitHandle.DangerousGetHandle());
         var capture = (Com.ICapture)client.GetService(typeof(Com.ICapture).GUID); client.Start(); ready.TrySetResult(null); var piece = new float[Piece]; int n = 0; var looked = Clock.Now;
-        Speaker? speaker = null; Canceller? echo = null; float[] heard = new float[1600], clean = new float[Canceller.Hop]; double told = Clock.Now;
+        Speaker? speaker = null; Canceller? echo = null; float[] heard = new float[1600], clean = new float[Canceller.Hop]; double told = Clock.Now; var deaf = false;
         double before = 0; void Give(float x) { piece[n++] = x; if (n == Piece) { Before = before; before = 0; frame(piece); piece = new float[Piece]; n = 0; } }
         void Connect()
         {
             speaker?.Dispose(); speaker = null; if (!cancel) return;
-            try { speaker = new(all); echo = new(clocks.Mic == id && clocks.Speaker == speaker.Id ? clocks.Drift : 0); clocks = (id, speaker.Id, 0); } catch (Exception e) when (e is COMException or InvalidCastException) { Log.Note("no speaker to take out of the sound: " + e.HResult.ToString("X")); }
+            try { speaker = new(all); echo = new(clocks.Mic == id && clocks.Speaker == speaker.Id ? clocks.Drift : 0); clocks = (id, speaker.Id, 0); } catch (Exception e) when (e is COMException or InvalidCastException) { if (!deaf) Log.Note("no speaker to take out of the sound: " + e.HResult.ToString("X")); deaf = true; }
         }
         Connect();
         void Tell() { told = Clock.Now; if (echo == null) return; clocks.Drift = echo.Drift; if (echo.Less is > 1 and var less) Log.Note($"own sound turned down by {less:0} dB, clocks {echo.Drift:0} ppm apart"); }
