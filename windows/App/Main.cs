@@ -41,7 +41,7 @@ sealed class Program : Application
 
         IMicrophone microphone = new Microphone(); string? key = null, at = null;
 #if TESTING
-        at = Environment.GetEnvironmentVariable("VOICEDIVE_API"); key = Environment.GetEnvironmentVariable("VOICEDIVE_KEY"); if (Environment.GetEnvironmentVariable("VOICEDIVE_SAY") is { Length: > 0 } say) microphone = new Recordings(say); if (Environment.GetEnvironmentVariable("VOICEDIVE_KEEP") is { Length: > 0 } keep) microphone = new Keeping(microphone, keep);
+        at = Environment.GetEnvironmentVariable("VOICEDIVE_API"); key = Environment.GetEnvironmentVariable("VOICEDIVE_KEY"); if (Environment.GetEnvironmentVariable("VOICEDIVE_SAY") is { Length: > 0 } say) microphone = Environment.GetEnvironmentVariable("VOICEDIVE_ROOM") is { Length: > 0 } ? new Microphone { Mix = new Recordings(say).Next } : new Recordings(say); if (Environment.GetEnvironmentVariable("VOICEDIVE_KEEP") is { Length: > 0 } keep) microphone = new Keeping(microphone, keep);
 #endif
         pc = new(microphone); key ??= pc.Keys.Read(); brain = at == null ? new(key) : new(key, at); SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher));
         agent = new(pc, brain, settings, Memory.In(home), Path.Combine(home, "usage.json"), () => Recogniser.In(Path.Combine(AppContext.BaseDirectory, "model")));

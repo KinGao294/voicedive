@@ -5,9 +5,15 @@ namespace VoiceDive;
 
 /// <summary>The default microphone, whichever it is at the moment. Windows converts the sound to what the speech model wants.</summary>
 /// <param name="category">what Windows is told the sound is for, 0 for nothing in particular</param><param name="options">1 for the sound as it comes out of the microphone</param>
-sealed class Microphone(int category = 0, int options = 0) : IMicrophone
+/// <param name="cancel">take out what the PC itself is playing</param>
+sealed class Microphone(int category = 0, int options = 0, bool cancel = true) : IMicrophone
 {
-    const int Rate = 16000, Piece = 320; volatile bool on; Thread? thread; int turn;
+    const int Rate = 16000, Piece = 320; (string Mic, string Speaker, double Drift) clocks;
+#if TESTING
+    /// <summary>A voice in the room that does not come from the speaker.</summary>
+    public Func<float>? Mix;
+#endif
+    volatile bool on; Thread? thread; int turn;
     public void Start(Action<float[]> frame)
     {
         on = true; var mine = ++turn; var ready = new TaskCompletionSource<Exception?>();
@@ -44,22 +50,68 @@ sealed class Microphone(int category = 0, int options = 0) : IMicrophone
         var format = new Com.Format { Tag = 1, Channels = 1, Rate = Rate, Bytes = Rate * 2, Block = 2, Bits = 16 };
         client.Initialize(0, 0x80000000 | 0x08000000 | 0x00040000, 1_000_000, 0, ref format, 0); using var tick = new AutoResetEvent(false); client.SetEventHandle(tick.SafeWaitHandle.DangerousGetHandle());
         var capture = (Com.ICapture)client.GetService(typeof(Com.ICapture).GUID); client.Start(); ready.TrySetResult(null); var piece = new float[Piece]; int n = 0; var looked = Clock.Now;
+        Speaker? speaker = null; Canceller? echo = null; float[] block = new float[Canceller.Hop], clean = new float[Canceller.Hop]; int b = 0; double told = Clock.Now;
+        void Give(float x) { piece[n++] = x; if (n == Piece) { frame(piece); piece = new float[Piece]; n = 0; } }
+        void Connect()
+        {
+            speaker?.Dispose(); speaker = null; if (!cancel) return;
+            try { speaker = new(all); echo = new(clocks.Mic == id && clocks.Speaker == speaker.Id ? clocks.Drift : 0); clocks = (id, speaker.Id, 0); } catch (Exception e) when (e is COMException or InvalidCastException) { Log.Note("no speaker to take out of the sound: " + e.HResult.ToString("X")); }
+        }
+        Connect();
+        void Tell() { told = Clock.Now; if (echo == null) return; clocks.Drift = echo.Drift; if (echo.Less is > 1 and var less) Log.Note($"own sound turned down by {less:0} dB, clocks {echo.Drift:0} ppm apart"); }
         try
         {
             while (Mine(mine))
             {
                 tick.WaitOne(200);
+                if (speaker != null) try { speaker.Read(echo!); } catch (COMException) { speaker.Dispose(); speaker = null; }   // pulled out; the next look finds the new one
                 while (capture.GetNextPacketSize() > 0)
                 {
                     capture.GetBuffer(out var data, out var count, out var flags, out _, out _); var s = (short*)data;
-                    for (int i = 0; i < count; i++) { piece[n++] = (flags & 2) != 0 ? 0 : s[i] / 32768f; if (n == Piece) { frame(piece); piece = new float[Piece]; n = 0; } }
+                    for (int i = 0; i < count; i++)
+                    {
+                        var x = (flags & 2) != 0 ? 0 : s[i] / 32768f;
+#if TESTING
+                        if (Mix != null) x += Mix();
+#endif
+                        if (echo == null) { Give(x); continue; }
+                        block[b++] = x; if (b == block.Length) { b = 0; echo.Process(block, clean); foreach (var c in clean) Give(c); }
+                    }
                     capture.ReleaseBuffer(count);
                 }
-                if (Clock.Now - looked > 2) { looked = Clock.Now; if (all.Default(1, 0).Id() != id) { Log.Note("another microphone is the usual one now"); return; } }
+                if (Clock.Now - looked > 2) { looked = Clock.Now; if (all.Default(1, 0).Id() != id) { Log.Note("another microphone is the usual one now"); return; } if (cancel && Speaker.Usual(all) != (speaker?.Id ?? "")) Connect(); }
+                if (echo != null && Clock.Now - told > 20) Tell();
             }
         }
-        finally { try { client.Stop(); } catch (COMException) { } Marshal.ReleaseComObject(capture); Marshal.ReleaseComObject(client); }
+        finally { Tell(); speaker?.Dispose(); try { client.Stop(); } catch (COMException) { } Marshal.ReleaseComObject(capture); Marshal.ReleaseComObject(client); }
     }
+}
+
+/// <summary>What the PC is playing at the moment, whichever app it comes from, taken from the sound system itself.</summary>
+sealed class Speaker : IDisposable
+{
+    readonly Com.IClient play, listen; readonly Com.IRender render; readonly Com.ICapture capture; readonly int room; float[] s = new float[1600]; public string Id { get; }
+    /// <summary>The usual speaker, or "" when there is none.</summary>
+    public static string Usual(Com.IDevices all) { try { return all.Default(0, 0).Id(); } catch (COMException) { return ""; } }
+    public Speaker(Com.IDevices all)
+    {
+        var d = all.Default(0, 0); Id = d.Id(); var f = new Com.Format { Tag = 1, Channels = 1, Rate = 16000, Bytes = 32000, Block = 2, Bits = 16 };
+        // Windows hands nothing over while nothing is playing. So silence plays all the time, and the speaker and the microphone stay in step.
+        play = (Com.IClient)d.Activate(typeof(Com.IClient).GUID, 23, 0); play.Initialize(0, 0x80000000 | 0x08000000, 4_000_000, 0, ref f, 0); room = (int)play.GetBufferSize(); render = (Com.IRender)play.GetService(typeof(Com.IRender).GUID);
+        listen = (Com.IClient)d.Activate(typeof(Com.IClient).GUID, 23, 0); listen.Initialize(0, 0x00020000 | 0x80000000 | 0x08000000, 10_000_000, 0, ref f, 0); capture = (Com.ICapture)listen.GetService(typeof(Com.ICapture).GUID);
+        Fill(); listen.Start(); play.Start();
+    }
+    void Fill() { var n = room - (int)play.GetCurrentPadding(); if (n > 0) { render.GetBuffer(n); render.ReleaseBuffer(n, 2); } }
+    public unsafe void Read(Canceller c)
+    {
+        Fill();
+        while (capture.GetNextPacketSize() > 0)
+        {
+            capture.GetBuffer(out var data, out var count, out var flags, out _, out _); if (s.Length < count) s = new float[count];
+            for (int i = 0; i < count; i++) s[i] = (flags & 2) != 0 ? 0 : ((short*)data)[i] / 32768f; c.Play(s.AsSpan(0, count)); capture.ReleaseBuffer(count);
+        }
+    }
+    public void Dispose() { foreach (var c in new[] { play, listen }) try { c.Stop(); } catch (COMException) { } foreach (var o in new object[] { render, capture, play, listen }) Marshal.ReleaseComObject(o); }
 }
 
 /// <summary>The sound interfaces of Windows, as far as they are needed here.</summary>
@@ -79,6 +131,8 @@ static class Com
     }
     [ComImport, Guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface ICapture { void GetBuffer(out nint data, out int count, out uint flags, out long at, out long clock); void ReleaseBuffer(int count); int GetNextPacketSize(); }
+    [ComImport, Guid("F294ACFC-3146-4483-A7BF-ADDCA7C260E2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IRender { nint GetBuffer(int count); void ReleaseBuffer(int count, uint flags); }
     [StructLayout(LayoutKind.Sequential)] public struct Properties { public int Size, Offload, Category, Options; }
     [StructLayout(LayoutKind.Sequential, Pack = 2)] public struct Format { public ushort Tag, Channels; public int Rate, Bytes; public ushort Block, Bits, More; }
 }

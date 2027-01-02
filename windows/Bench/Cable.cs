@@ -12,7 +12,7 @@ static class Cable
             Console.WriteLine($"== {name}");
             foreach (var f in a[2..])
             {
-                var played = Recording.Read(f); var heard = new List<float>(); var mic = new Microphone(category, options);
+                var played = Recording.Read(f); var heard = new List<float>(); var mic = new Microphone(category, options, cancel: false);
                 try { mic.Start(s => { lock (heard) heard.AddRange(s); }); } catch (HearingException e) { Console.WriteLine("   " + e.Message); break; }
                 await Task.Delay(300); Drive.PlaySound(f, 0, 0x20000); await Task.Delay(700); mic.Stop(); float[] h; lock (heard) h = [.. heard];
                 var b = new byte[h.Length * 2]; for (int i = 0; i < h.Length; i++) BitConverter.TryWriteBytes(b.AsSpan(i * 2), (short)Math.Clamp(h[i] * 32767, -32768, 32767)); File.WriteAllBytes(Path.Combine(a[1], $"{category}-{options}-{Path.GetFileNameWithoutExtension(f)}.raw"), b);
