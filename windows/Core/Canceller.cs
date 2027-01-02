@@ -15,7 +15,7 @@ public sealed class Canceller
     public Canceller(double drift = 0) { rate = drift / 1e6; Array.Fill(unsure, Unknown); Array.Fill(gain, 1f); }
     /// <summary>Somebody turned the volume up, moved the PC, or a piece of sound went missing: what was learned no longer holds.</summary>
     void Forget() { Array.Clear(wr); Array.Clear(wi); Array.Fill(unsure, Unknown); wrong = taught = 0; cross = most = 0; }
-    /// <summary>The energy of the last block before anything was taken out of it, as long as there is still much to learn: words in the little that is left of it then are likely the speaker's. 0 afterwards, when what is left is a person.</summary>
+    /// <summary>The energy of the last block before anything was taken out of it: words in the little that is left of it are likely the speaker's. An 80th of it once enough has been learned, because then only a person who is hardly audible, or the last trace of the speaker, is that quiet. 0 while the PC is quiet.</summary>
     public double Before { get; private set; }
 
     /// <summary>By how many dB the speaker has been turned down since this was last asked, for the log.</summary>
@@ -39,7 +39,7 @@ public sealed class Canceller
         Span<float> er = stackalloc float[Bins], ei = stackalloc float[Bins]; Ahead(e, er, ei); Ahead(y, yr, yi); Follow(er, ei, yr, yi);
         for (int k = 0; k < Bins; k++) near[k] = 0.8f * near[k] + 0.2f * (er[k] * er[k] + ei[k] * ei[k]);
         // Learn from it: fast where the way of the sound is still unknown, hardly at all where somebody speaks. And not from a speaker that is quiet: Windows lets it hiss too softly to be heard, and what was learned would fade away.
-        double now = 0; foreach (var v in speaker) now += v * v; awake = now > Hop * 1e-7 ? Parts : awake - 1; if (awake == Parts) taught++; Before = taught < Rate * 4 / Hop && awake > 0 ? heard : 0;
+        double now = 0; foreach (var v in speaker) now += v * v; awake = now > Hop * 1e-7 ? Parts : awake - 1; if (awake == Parts) taught++; Before = awake <= 0 ? 0 : taught < Rate * 4 / Hop ? heard : heard / 80;
         for (int p = 0; p < Parts && awake > 0; p++)
         {
             int x = (at + p) % Parts * Bins, w = p * Bins;

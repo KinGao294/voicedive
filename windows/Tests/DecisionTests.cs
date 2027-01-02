@@ -75,7 +75,7 @@ public class StreamTests
     [Fact] public void WhatTheRecogniserWrites()
     {
         foreach (var (a, b) in new[] { ("Go diving on Saturday.. and give it a subject.", "Go diving on Saturday and give it a subject."), ("Open notes and write... Buy milk", "Open notes and write. Buy milk"), ("Ready?. Then go", "Ready? Then go"), ("Version 1.5 is out.", "Version 1.5 is out."), ("Wait...", "Wait."), ("what is this?", "What is this?"), ("往下滑", "往下滑") }) Assert.Equal(b, Punctuation.Tidy(a));
-        foreach (var (a, b) in new[] { ("打开 O R C A，新建一个标签", "打开 ORCA，新建一个标签"), ("让 Chat G P T 写个标题", "让 ChatGPT 写个标题"), ("好的， 知道了 。", "好的，知道了。"), ("二零二七年十大趋势", "2027年十大趋势"), ("大开微信", "打开微信"), ("帮我大开微信", "帮我打开微信"), ("大开眼界", "大开眼界"), ("I have a plan", "I have a plan"), ("Plan A B testing", "Plan AB testing") }) Assert.Equal(b, Punctuation.Spoken(a));
+        foreach (var (a, b) in new[] { ("打开 O R C A，新建一个标签", "打开 ORCA，新建一个标签"), ("让 Chat G P T 写个标题", "让 ChatGPT 写个标题"), ("好的， 知道了 。", "好的，知道了。"), ("二零二七年十大趋势", "2027年十大趋势"), ("大开微信", "打开微信"), ("帮我大开微信", "帮我打开微信"), ("大开眼界", "大开眼界"), ("弯掉这个标签页", "关掉这个标签页"), ("帮我弯掉这个网页", "帮我关掉这个网页"), ("把这个窗口弯掉", "把这个窗口关掉"), ("玩掉这瓶酒", "玩掉这瓶酒"), ("把它拧弯掉一点", "把它拧弯掉一点"), ("I have a plan", "I have a plan"), ("Plan A B testing", "Plan AB testing") }) Assert.Equal(b, Punctuation.Spoken(a));
         Assert.Equal("open the page and", Punctuation.Join("open the page", "and")); Assert.Equal("打开微信", Punctuation.Join("打开", "微信")); Assert.Equal("打开Orca", Punctuation.Join("打开", "Orca")); Assert.Equal("a", Punctuation.Join("", "a"));
     }
 }

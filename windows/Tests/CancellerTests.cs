@@ -60,10 +60,21 @@ public class CancellerTests
     {
         var far = talk.Value; var person = Wav("zh/question.wav"); var said = new float[far.Length]; person.CopyTo(said, from); var same = Same(said, Run(new(), said, far), from, from + person.Length); Assert.True(same > least, $"the same by {same * 100:0.0} %");
     }
-    /// <summary>While it is still learning it tells how loud everything was, so that the little it leaves is not taken for a person.</summary>
-    [Fact] public void ItTellsWhileItIsLearning()
+    /// <summary>It tells how loud everything was, so that the little it leaves is not taken for a person; much less once it has learned, because then a person may be softer than the speaker.</summary>
+    [Fact] public void ItTellsHowLoudItWas()
     {
-        var far = talk.Value; var mic = Echo(far, 500, 0.5); var c = new Canceller(); Run(c, mic[..16_000], far[..16_000]); Assert.True(c.Before > 0); c = new(); Run(c, mic, far); Assert.Equal(0, c.Before);
+        var far = talk.Value; var mic = Echo(far, 500, 0.5); var c = new Canceller(); Run(c, mic[..16_000], far[..16_000]); var early = c.Before; c = new(); Run(c, mic[..128_000], far[..128_000]);
+        var loud = Power(mic.AsSpan(128_000 - 1024, 1024)) * Canceller.Hop; Assert.True(early > 0); Assert.InRange(c.Before, loud / 800, loud / 8);
+        c = new(); Run(c, Wav("zh/question.wav"), new float[200_000]); Assert.Equal(0, c.Before);
+    }
+    /// <summary>Really happened, and was answered: of "I am only a stand-in" one piece in thirty was still as loud as a voice, and the speech model made 为什么 of the rest.</summary>
+    [Fact] public void TheLastTraceOfTheSpeakerIsNobody()
+    {
+        static Piece At(int i, double rms, double before, bool sure) => new(i * 0.02, rms > 0.0015, 320 * rms * rms, 320 * before * before / (sure ? 80 : 1));
+        Piece[] trace = [.. Enumerable.Range(0, 50).Select(i => At(i, i == 20 ? 0.0019 : 0.0005, 0.1, true))]; Assert.True(Piece.Loudly(trace, 0, 1)); Assert.True(Piece.Share(trace, 0, 1) < 0.08);
+        Piece[] person = [.. Enumerable.Range(0, 50).Select(i => At(i, i > 15 ? 0.015 : 0.0005, 0.1, true))]; Assert.True(Piece.Share(person, 0, 1) > 0.35);   // 16 dB softer than the speaker
+        Piece[] alone = [.. Enumerable.Range(0, 50).Select(i => At(i, 0.0005, 0, true))]; Assert.False(Piece.Loudly(alone, 0, 1)); Assert.Equal(1, Piece.Share(alone, 0, 1)); Assert.Equal(1, Piece.Share([], 0, 1));   // a whisper while the PC is quiet
+        Piece[] ears = [.. Enumerable.Range(0, 50).Select(i => At(i, 0.0005, 0.0006, true))]; Assert.False(Piece.Loudly(ears, 0, 1));   // headphones
     }
     /// <summary>A reply, a minute without one, and the next. Windows lets the speaker hiss by one step in between, and learning from that is how everything was forgotten on a real PC.</summary>
     [Fact] public void ItRemembersThroughThePauses()

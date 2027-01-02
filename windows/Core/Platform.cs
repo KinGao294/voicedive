@@ -60,7 +60,7 @@ public interface IMicrophone
     /// <summary>Delivers 16 kHz mono in pieces of 20 ms until it is stopped. Throws a HearingException with the reason when there is no sound to be had.</summary>
     void Start(Action<float[]> frame);
     void Stop();
-    /// <summary>The energy of the last piece before the PC's own sound was taken out of it, while the microphone is still learning to do that. 0 otherwise.</summary>
+    /// <summary>The energy of the last piece before the PC's own sound was taken out of it; see Canceller.Before. 0 while the PC is quiet.</summary>
     double Before => 0;
 }
 public sealed class HearingException(string why) : Exception(why);

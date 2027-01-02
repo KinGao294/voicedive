@@ -65,12 +65,27 @@ public sealed class Recogniser
     }
 }
 
+/// <summary>20 ms of sound: whether it was as loud as a voice, and its energy, as it is and before the PC's own sound was taken out of it.</summary>
+public readonly record struct Piece(double At, bool Voice, double Left, double Before)
+{
+    /// <summary>What the speaker sent into the room counts as a sound too. When nearly all of it has been taken away, the speech model still makes words of the rest.</summary>
+    bool Heard => Voice || Before > 320 * 0.0015 * 0.0015;
+    public static bool Loudly(IEnumerable<Piece> all, double from, double to) { int n = 0, v = 0; foreach (var p in all) if (p.At >= from && p.At <= to) { n++; if (p.Heard) v++; } return v >= 4 && v > n / 10; }
+    /// <summary>Counted where there was a voice. Where there was hardly any, all of it counts.</summary>
+    public static double Share(IEnumerable<Piece> all, double from, double to)
+    {
+        int n = 0; double left = 0, before = 0, rest = 0, whole = 0;
+        foreach (var p in all) if (p.At >= from && p.At <= to) { var b = Math.Max(p.Before, p.Left); rest += p.Left; whole += b; if (p.Voice) { n++; left += p.Left; before += b; } }
+        return n >= 4 ? left / before : whole > 0 ? rest / whole : 1;
+    }
+}
+
 /// <summary>Open microphone plus recognition on this PC while the person speaks. Audio never leaves it.</summary>
 public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
 {
     public readonly record struct Heard(string Text, double ChangedAt, double VoiceAt, bool Settled);
     const int Rate = 16000; const double Cut = 0.18;
-    readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud, quiet; int age; double since; readonly Queue<(double At, bool Voice, double Left, double Before)> lately = new();
+    readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud, quiet; int age; double since; readonly Queue<Piece> lately = new();
     readonly record struct Frame(float[] Sound, bool Voice, bool Cut, int Age);
     Channel<Frame>? queue; volatile string[] expected = [];
     public bool Running { get; private set; }
@@ -90,9 +105,9 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
     /// <summary>When the present text began.</summary>
     public double Since { get { lock (gate) return since; } }
     /// <summary>Whether there was any sound worth the name between two moments of the last half minute.</summary>
-    public bool Loudly(double from, double to) { lock (gate) { int n = 0, v = 0; foreach (var (at, voice, _, _) in lately) if (at >= from && at <= to) { n++; if (voice) v++; } return v >= 4 && v > n / 10; } }
-    /// <summary>How much was left of what the microphone heard between two moments once the PC's own sound had been taken out, while the microphone is still learning to do that; otherwise all, 1.</summary>
-    public double Left(double from, double to) { lock (gate) { int n = 0; double left = 0, before = 0; foreach (var f in lately) if (f.Voice && f.At >= from && f.At <= to) { n++; left += f.Left; before += Math.Max(f.Before, f.Left); } return n < 4 ? 1 : left / before; } }
+    public bool Loudly(double from, double to) { lock (gate) return Piece.Loudly(lately, from, to); }
+    /// <summary>How much was left of what the microphone heard between two moments once the PC's own sound had been taken out. All of it, 1, when a person was speaking or the PC was quiet.</summary>
+    public double Left(double from, double to) { lock (gate) return Piece.Share(lately, from, to); }
     /// <summary>Forget the current utterance; later results for the same audio are ignored.</summary>
     public void Consume() { lock (gate) { finals = partial = ""; changedAt = since = Clock.Now; peak = 0; age++; } }
 
@@ -124,7 +139,7 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
             floor = rms < floor ? floor * 0.9f + rms * 0.1f : floor * 0.9998f + rms * 0.0002f;   // slow, so long speech does not raise its own bar
             peak = Math.Max(peak, rms); var bar = Math.Clamp((20 * MathF.Log10(Math.Max(rms, 1e-6f)) + 52) / 34, 0, 1);   // quiet room to clear speech
             loud += (bar - loud) * (bar > loud ? 0.6f : 0.18f);
-            var voice = rms > Math.Max(0.0015f, floor * 3); if (voice) voiceAt = now; quiet = voice ? 0 : quiet + (float)s.Length / Rate; lately.Enqueue((now, voice, e, microphone.Before)); while (lately.Count > 1500) lately.Dequeue();
+            var voice = rms > Math.Max(0.0015f, floor * 3); if (voice) voiceAt = now; quiet = voice ? 0 : quiet + (float)s.Length / Rate; lately.Enqueue(new(now, voice, e, microphone.Before)); while (lately.Count > 1500) lately.Dequeue();
             // Words can arrive from speech too quiet for the level check; then their arrival marks the voice.
             var last = partial.Length > 0 && changedAt > voiceAt + 1 ? changedAt : voiceAt;
             var cut = last > cutFor && now - last > Cut && quiet > Cut; if (cut) cutFor = last;   // a busy PC hands the sound over late: then only the clock sees a pause

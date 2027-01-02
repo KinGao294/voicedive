@@ -62,7 +62,7 @@ public static class Punctuation
     }
 
     const string Digits = "零一二三四五六七八九";
-    /// <summary>What this recogniser does that a person would not: "Chat G P T", a space behind "，", "二零二七年", and "大开" for a 打开 at the very start.</summary>
+    /// <summary>What this recogniser does that a person would not: "Chat G P T", a space behind "，", "二零二七年", and "大开" for a 打开 or "弯掉" for a 关掉 at the very start.</summary>
     public static string Spoken(string s)
     {
         s = Regex.Replace(s, @"(?<=[，。！？；：、])\s+|\s+(?=[，。！？；：、])", "");
@@ -70,6 +70,7 @@ public static class Punctuation
         s = Regex.Replace(s, @"(?i)\bchat ?gpt\b", "ChatGPT");
         s = Regex.Replace(s, "[" + Digits + "]{4}(?=年)", m => string.Concat(m.Value.Select(c => (char)('0' + Digits.IndexOf(c)))));
         s = Regex.Replace(s, @"^((?:请|帮我|现在|然后|你|再)*)大开(?!眼界|杀戒|门)", "$1打开");
+        s = Regex.Replace(s, @"^((?:请|帮我|给我|现在|然后|你|再|把.{1,12}?)*)[弯完玩官管]掉(?=$|[。！，]|(?:一下|这|那|当前|现在|最?前面|打开|我|的|个|篇|张|份|公众号|微信)*(?:标签|网页|页面|窗口?|文章|文档|文件|图片))", "$1关掉");
         return s;
     }
     /// <summary>Puts a piece behind another; English words need a space between them.</summary>
