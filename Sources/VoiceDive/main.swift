@@ -38,6 +38,9 @@ if args.contains("--set-key") {
         Task { let ok = args.contains("--probe-panel") ? await Probe.panel() : args.contains("--probe-keys") ? await Probe.keys() : await Probe.link(); exit(ok ? 0 : 1) }
         app.run()
     }
+} else if args.contains("--probe-mic") {
+    Task { exit(await Ear.probeMicrophone() ? 0 : 1) }
+    RunLoop.main.run()
 } else if args.contains("--probe-open") {
     MainActor.assumeIsolated {
         let app = NSApplication.shared; app.setActivationPolicy(.prohibited); let a = Agent()

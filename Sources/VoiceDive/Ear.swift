@@ -14,6 +14,14 @@ final class Ear: @unchecked Sendable {
     private var finals = "", volatile = "", volatileEnd = 0.0, changedAt = 0.0, voiceAt = 0.0, floor: Float = 0.002, peak: Float = 0
     private var samples = 0.0, rate = 16000.0, cutoff = 0.0, flushedFor = 0.0
     private(set) var running = false
+    /// The system stops the engine whenever the sound devices change: other headphones, another microphone, or "Hey Siri" taking the built-in microphone for itself about a second into a session. It has to be started again from here, or the session goes on deaf.
+    private let desk = DispatchQueue(label: "ear", qos: .userInitiated)   // the engine is only touched on it
+    private var wanted: AVAudioFormat?, watch: DispatchSourceTimer?, observer: NSObjectProtocol?, failures = 0
+    private var soundAt = 0.0, triedAt = 0.0   // when the microphone last delivered anything, silence included, and when it was last started
+    /// Nothing has come from the microphone for a while although it is switched on.
+    var lost: Bool { lock.withLock { running && watch != nil && CACurrentMediaTime() - soundAt > 5 } }
+    /// How often the microphone has been started again in this session.
+    private(set) var restarts = 0
     private static let pause = ProcessInfo.processInfo.environment["VOICEDIVE_PAUSE"].flatMap(Double.init) ?? 0.18
     var muted = false
     private(set) var echoCancelling = false
@@ -95,16 +103,54 @@ final class Ear: @unchecked Sendable {
             try input.setVoiceProcessingEnabled(true); echoCancelling = true
             input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
         } catch { Log.note("voice processing unavailable") }
-        let native = input.outputFormat(forBus: 0)
-        guard native.sampleRate > 0, let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: native.sampleRate, channels: 1, interleaved: false), let conv = AVAudioConverter(from: mono, to: f) else { throw Failure.format }
-        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(native.sampleRate * 0.02), format: native) { [weak self] b, _ in
-            guard let self, !self.muted, let src = b.floatChannelData, let m = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength) else { return }
+        do {
+            try desk.sync { wanted = f; restarts = 0; failures = 0; try listen(); running = true; guardMicrophone() }
+        } catch { desk.sync { hush() }; throw error }
+        Log.note("mic on, echo cancelling \(echoCancelling)")
+    }
+    /// Takes the sound from whatever microphone there is now. Always the same engine: a new one would set up the echo canceller anew, which changes the devices again, and so on without end.
+    private func listen() throws {
+        let input = engine.inputNode, rate = input.outputFormat(forBus: 0).sampleRate
+        guard rate > 0, let f = wanted else { throw Failure.format }
+        var mono: AVAudioFormat?, conv: AVAudioConverter?
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: AVAudioFrameCount(rate * 0.02), format: nil) { [weak self] b, _ in   // no format of our own: naming one that has just changed ends the app
+            guard let self else { return }
+            self.lock.withLock { self.soundAt = CACurrentMediaTime() }
+            if mono?.sampleRate != b.format.sampleRate { mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: b.format.sampleRate, channels: 1, interleaved: false); conv = mono.flatMap { AVAudioConverter(from: $0, to: f) } }
+            guard !self.muted, let mono, let conv, let src = b.floatChannelData, let m = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength) else { return }
             m.frameLength = b.frameLength; memcpy(m.floatChannelData![0], src[0], Int(b.frameLength) * 4)
             self.push(m, conv, f)
         }
-        engine.prepare(); try engine.start(); running = true
-        Log.note("mic on, echo cancelling \(echoCancelling)")
+        engine.prepare(); try engine.start()
+        lock.withLock { triedAt = CACurrentMediaTime(); if soundAt == 0 { soundAt = triedAt } }
     }
+    private func guardMicrophone() {
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in self?.desk.async { self?.revive("devices changed") } }
+        let t = DispatchSource.makeTimerSource(queue: desk); t.schedule(deadline: .now() + 0.5, repeating: 0.5)   // the first change can come before anybody listens for it
+        t.setEventHandler { [weak self] in
+            guard let self else { return }
+            let now = CACurrentMediaTime(), (sound, tried) = self.lock.withLock { (self.soundAt, self.triedAt) }
+            if !self.engine.isRunning ? now - tried > 0.5 : now - max(sound, tried) > 2 { self.revive(self.engine.isRunning ? "no sound" : "stopped", force: true) }
+        }
+        watch = t; t.resume()
+    }
+    private func revive(_ why: String, force: Bool = false) {
+        guard running, force || !engine.isRunning else { return }
+        engine.inputNode.removeTap(onBus: 0); engine.stop()
+        do { try listen(); restarts += 1; failures = 0; Log.note("mic started again, \(why)") }
+        catch { failures += 1; lock.withLock { triedAt = CACurrentMediaTime() + min(4, Double(failures) * 0.5) }; if failures < 4 { Log.note("mic not back yet: \(error.localizedDescription)") } }
+    }
+    private func hush() {
+        running = false; watch?.cancel(); watch = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }; observer = nil
+        engine.inputNode.removeTap(onBus: 0); engine.stop()   // a tap left behind would end the app at the next session
+        lock.withLock { soundAt = 0 }
+    }
+    /// For `--probe-mic`: what the system does when the devices change.
+    func interrupt() { desk.async { self.engine.stop(); NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: self.engine) } }
+    /// For `--probe-mic`: an engine that has stopped without a word.
+    func stall() { desk.async { self.engine.pause() } }
 
     func push(_ m: AVAudioPCMBuffer, _ conv: AVAudioConverter, _ f: AVAudioFormat) {
         let n = Int(m.frameLength), p = m.floatChannelData![0]; var e: Float = 0
@@ -133,7 +179,7 @@ final class Ear: @unchecked Sendable {
 
     func stop() {
         guard running || analyzer != nil else { return }
-        if running { if engine.isRunning { engine.inputNode.removeTap(onBus: 0); engine.stop() }; running = false }
+        if running { if watch == nil { running = false } else { desk.sync { hush() } } }
         feed?.finish(); feed = nil; results?.cancel(); results = nil
         let a = analyzer; analyzer = nil; transcriber = nil
         Task { await a?.cancelAndFinishNow() }
@@ -163,5 +209,36 @@ final class Ear: @unchecked Sendable {
             try await Task.sleep(for: .seconds(max(0, t0 + Double(n) * 0.02 - CACurrentMediaTime())))
         }
         print(String(format: "voice ended %.2fs, last text %.2fs, lag %.0f ms", voiceEnd, ear.heard.changedAt - t0, (ear.heard.changedAt - t0 - voiceEnd) * 1000)); ear.stop()
+    }
+
+    /// Whether the microphone comes back when the system stops it, for `--probe-mic`. Only counts pieces of sound; nothing is kept. With `rate`, the sample rate of the built-in microphone is really changed for a moment.
+    static func probeMicrophone() async -> Bool {
+        let ear = Ear(); var good = true
+        func sounds(_ s: Double) async -> Bool {   // whether sound keeps arriving at the end of this time
+            try? await Task.sleep(for: .seconds(s)); let t = ear.lock.withLock { ear.soundAt }; return CACurrentMediaTime() - t < 0.3
+        }
+        func check(_ what: String, _ ok: Bool) { good = good && ok; print("\(ok ? "ok  " : "FAIL") \(what), started again \(ear.restarts) times"); fflush(stdout) }
+        do { try await ear.start { _ in } } catch { print("FAIL \(error.localizedDescription)"); return false }
+        check("switched on", await sounds(1.5)); var n = ear.restarts
+        ear.interrupt(); check("stopped by the system", await sounds(1.5) && ear.restarts == n + 1); n = ear.restarts
+        ear.stall(); check("stopped without a word", await sounds(2) && ear.restarts > n); n = ear.restarts
+        for hz in CommandLine.arguments.contains("rate") ? [44100.0, 48000] : [] {
+            check("sample rate set to \(Int(hz))", Devices.setRate(hz)); check("sound at \(Int(hz))", await sounds(3)); n = ear.restarts
+        }
+        try? await Task.sleep(for: .seconds(2)); check("quiet afterwards", ear.restarts == n)
+        ear.interrupt(); ear.stop(); check("switched off while it was stopped", !ear.running && !ear.engine.isRunning)
+        do { try await ear.start { _ in } } catch { print("FAIL \(error.localizedDescription)"); return false }
+        check("switched on a second time", await sounds(1.5)); ear.stop(); try? await Task.sleep(for: .milliseconds(700)); check("stays off", !ear.engine.isRunning)
+        return good
+    }
+}
+
+private enum Devices {
+    /// Sets the sample rate of the microphone in use.
+    static func setRate(_ hz: Double) -> Bool {
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain), id = AudioDeviceID(0), n = UInt32(4)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &n, &id) == noErr else { return false }
+        a.mSelector = kAudioDevicePropertyNominalSampleRate; var hz = hz
+        return AudioObjectSetPropertyData(id, &a, 0, nil, 8, &hz) == noErr
     }
 }
