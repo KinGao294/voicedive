@@ -176,6 +176,11 @@ public class EchoTests
         var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; Assert.False(m.Covers(from, from + 0.1, (_, _) => true)); m.Say("Done"); v.Speaking = false; v.QuietSince = Clock.Now;
         Assert.True(m.Covers(from, v.QuietSince + 0.2, (_, _) => true)); Assert.False(m.Covers(from, v.QuietSince + 0.6, (_, _) => true)); Assert.False(m.Covers(from, v.QuietSince + 0.2, (_, _) => false)); Assert.False(m.Covers(v.QuietSince + 5, v.QuietSince + 5.1, (_, _) => true));
     }
+    [Fact] public void OnlyOurFirstWordBeforeThePerson()
+    {
+        string Cut(string heard, string said) => Echo.Strip(heard, [new(said, Cut: true)]);
+        Assert.Equal("scroll down", Cut("I scroll down", "I am only a stand-in")); Assert.Equal("往下滑", Cut("我往下滑", "我是演练用的假模型")); Assert.Equal("I like it", Cut("I like it", "I am only a stand-in")); Assert.Equal("你往下滑", Cut("你往下滑", "我是演练用的假模型")); Assert.Equal("I scroll down", Echo.Strip("I scroll down", [new("I am only a stand-in")]));
+    }
     [Fact] public void ASentenceStillBeingSaid()
     {
         string Going(string heard, string said) => Echo.Strip(heard, [new(said, Going: true)]);

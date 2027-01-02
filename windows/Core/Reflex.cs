@@ -245,6 +245,8 @@ public static class Echo
             var s = Tokens(u.Text); if (s.Count == 0 || h.Count == 0) continue;
             if (Find(h, s, u) is not { } f)
             {
+                // Only our first word was heard before the person spoke over us: "I scroll down" is a command behind the "I" of "I'm looking".
+                if ((u.Cut || u.Going) && h.Count > 1 && h[0].Key == s[0].Key && Reflex.Match(heard) == null && Reflex.Match(heard[h[1].Start..]) != null) { h.RemoveAt(0); gone = true; continue; }
                 // All of it was heard as other words, up to a comma, and the person went on from there.
                 if (u.Cut || u.Late || h.Count < 3) continue; var ours = string.Concat(s.Select(t => t.Key)); int w = 0; var least = 0.4;
                 for (int n = 2; n < h.Count && n <= s.Count + 2; n++) { if (!heard[h[n - 1].End..h[n].Start].Any(char.IsPunctuation)) continue; var t = string.Concat(h.Take(n).Select(x => x.Key)); var far = (double)Distance(t, ours) / Math.Max(t.Length, ours.Length); if (far <= least) (least, w) = (far, n); }
