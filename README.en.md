@@ -204,7 +204,7 @@ open build/VoiceDive.app
 
 Lots of you asked for Windows. Here is a first trial version. It works like the one for the Mac: hold <kbd>Q</kbd>, tap <kbd>Space</kbd>, and talk.
 
-1. Download **[VoiceDive-0.2.0-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.0/VoiceDive-0.2.0-Windows-Setup.exe)**, 194 MB, and open it. No administrator rights needed.
+1. Download **[VoiceDive-0.2.1-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.1/VoiceDive-0.2.1-Windows-Setup.exe)**, 194 MB, and open it. No administrator rights needed.
 2. **Windows stops it with "Windows protected your PC". Click "More info", then "Run anyway".** That is because the installer is not signed with a certificate yet.
 3. Connect OpenRouter in the window, and talk.
 

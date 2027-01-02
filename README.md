@@ -206,7 +206,7 @@ open build/VoiceDive.app
 
 好多人问 Windows 什么时候有。来了，先放一个试用版。用法和 Mac 版一样：按住 <kbd>Q</kbd>，点一下 <kbd>Space</kbd>，开口说话。
 
-1. 下载 **[VoiceDive-0.2.0-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.0/VoiceDive-0.2.0-Windows-Setup.exe)**，194 MB，双击安装，不用管理员权限。
+1. 下载 **[VoiceDive-0.2.1-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.1/VoiceDive-0.2.1-Windows-Setup.exe)**，194 MB，双击安装，不用管理员权限。
 2. **Windows 会拦一下，弹出「Windows 已保护你的电脑」。点「更多信息」，再点「仍要运行」，就能装了。** 安装包还没有签名证书，所以会这样。
 3. 照着窗口连上 OpenRouter，开口。
 

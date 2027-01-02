@@ -2,7 +2,7 @@
 
 和 Mac 版是同一套规矩、同一套模型、同样的用法：按住 <kbd>Q</kbd> 点一下 <kbd>空格</kbd>，说话，它看着屏幕替你做，做完用声音告诉你。Mac 版用 Swift 写，这里用 C# 重写了一遍。
 
-- 下载：[VoiceDive-0.2.0-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.0/VoiceDive-0.2.0-Windows-Setup.exe)，194 MB。
+- 下载：[VoiceDive-0.2.1-Windows-Setup.exe](https://github.com/KinGao294/voicedive/releases/download/windows-v0.2.1/VoiceDive-0.2.1-Windows-Setup.exe)，194 MB。
 - 需要 64 位的 Windows 10（2004 或更高）或 Windows 11，要有话筒。目前只在 GitHub 的云端机器（Windows Server 2025）上试过。
 - 装好以后约 400 MB，其中一半是语音识别模型。录音只在本机识别，不上传。
 - 不要管理员权限。记忆文档、设置和统计在 `%APPDATA%\VoiceDive`，日志在 `%LOCALAPPDATA%\VoiceDive`，OpenRouter 密钥在 Windows 的凭据管理器里。
@@ -23,7 +23,7 @@
 ## 和 Mac 版不一样的地方
 
 - 听：sherpa-onnx 加一个开源的中英文流式模型，跟安装包一起下载，不用系统的语音识别。
-- 回声：Mac 用系统自带的回声消除，这里是自己写的（`Core/Canceller.cs`）：把电脑正在放的声音从话筒里减掉，所以它说话时你可以直接插话。每次开场的头一两句它还在熟悉房间，减得没那么干净。
+- 回声：Mac 用系统自带的回声消除，这里是自己写的（`Core/Canceller.cs`）：把电脑正在放的声音从话筒里减掉，所以它说话时你可以直接插话。每次开场的头一两句它还在熟悉房间，减得没那么干净；插进来的短句偶尔会听错。
 - 说：用系统自带的声音。英文系统上没有中文声音，要在「设置 > 时间和语言 > 语音」里加一个。
 - 看：先问程序自己有哪些按钮（UI Automation），微信这样不肯说的，再用系统的文字识别。要认中文，系统里得有中文这门语言。
 - 以管理员身份运行的窗口，Windows 不让别的程序去点，它会直说做不到。
