@@ -171,7 +171,7 @@ public sealed class Agent
         if (h.Text != tidied.Raw) tidied = (h.Text, Tidy(h.Text));
         var words = tidied.Text;
         if (Reflex.Normalize(words).Length == 0) return;
-        var theirs = Mouth.Without(words, Ear.Since, h.VoiceAt, Ear.Loudly, Ear.Ours);
+        var theirs = Mouth.Without(words, Ear.Since, h.VoiceAt, Ear.Loudly, Ear.Left);
         if (theirs.Length < words.Length)
         {
             if (theirs.Length == 0) { if (now - h.ChangedAt > 0.8 && !Mouth.Speaking) { Ear.Consume(); Log.Note("own voice skipped"); } return; }
@@ -515,16 +515,16 @@ public sealed class Agent
         int Tabs() => eyes.State.Items.Count(i => i.Kind == "标签"); int had = Tabs(), v = eyes.State.Version;
         eyes.Mark(); if (!await hands.Perform(a, e)) return look;
         var end = Clock.Now + (a is Act.Quit ? 4 : 1.5); bool asks = false, whole = false;
-        while (Clock.Now < end && !ct.IsCancellationRequested && e == hands.Current)
+        while (!ct.IsCancellationRequested && e == hands.Current)
         {
-            var now = eyes.Siblings(w);
+            var last = Clock.Now >= end; var now = eyes.Siblings(w);   // a busy PC may sleep through the whole time, so there is always a last look
             if (a is Act.Quit ? !before.Keys.Any(now.ContainsKey) : !now.TryGetValue(w.Handle, out var t) || a is Act.ClosePage && !whole && t != before[w.Handle]) return null;
             asks = now.Keys.Any(k => !before.ContainsKey(k));
             // The next tab may have the same title: then there is one tab less, or another picture. A moment later, because a question that is about to appear changes the picture as well.
             if (a is Act.ClosePage && !whole && !asks && end - Clock.Now < 1.1 && (had > 1 && eyes.State.Version > v && Tabs() < had || eyes.Repainted(w.Frame) > 0.5)) return null;
             // Not every program knows Ctrl + W. Where it did nothing at all there are no tabs either, and the window is the page.
-            if (a is Act.ClosePage && !whole && !asks && end - Clock.Now < 0.7 && !Relay.Browsers.Contains(w.Id) && eyes.Repainted(w.Frame) < 0.05) { whole = true; Log.Note("Ctrl + W did nothing, closing the window"); if (!await hands.Perform(new Act.CloseWindow(w), e)) return look; end = Clock.Now + 1.5; }
-            await Nap(40);
+            if (a is Act.ClosePage && !whole && !asks && end - Clock.Now < 0.7 && !Relay.Browsers.Contains(w.Id) && eyes.Repainted(w.Frame) < 0.05) { whole = true; Log.Note("Ctrl + W did nothing, closing the window"); if (!await hands.Perform(new Act.CloseWindow(w), e)) return look; end = Clock.Now + 1.5; last = false; }
+            if (last) break; await Nap(40);
         }
         if (asks) return L("它在问你话，你看一眼", "It is asking you something. Have a look");
         return look;

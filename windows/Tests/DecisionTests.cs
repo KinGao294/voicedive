@@ -168,8 +168,8 @@ public class EchoTests
     /// <summary>At the start of a session the echo canceller leaves a little of the first replies, blurred, and it is heard as anything. Really happened: 奴才遵旨 as 摩擦产品.</summary>
     [Fact] public void WhatIsLeftOfOurVoiceIsNobody()
     {
-        string Hear(string heard, bool ours, double after) { var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; m.Say("奴才遵旨"); v.Speaking = false; v.QuietSince = Clock.Now; return m.Without(heard, from, v.QuietSince + after, (_, _) => true, (_, _) => ours); }
-        Assert.Equal("", Hear("摩擦产品", true, 0.1)); Assert.Equal("摩擦产品", Hear("摩擦产品", false, 0.1)); Assert.Equal("停", Hear("停", true, 0.1)); Assert.Equal("给张三回一句", Hear("给张三回一句", true, 1));
+        string Hear(string heard, double left, double after) { var v = new Voice(); var m = new Mouth(v); var from = Clock.Now; m.Say("奴才遵旨"); v.Speaking = false; v.QuietSince = Clock.Now; return m.Without(heard, from, v.QuietSince + after, (_, _) => true, (_, _) => left); }
+        Assert.Equal("", Hear("摩擦产品", 0.03, 0.1)); Assert.Equal("", Hear("摩擦产品", 0.2, 0.1)); Assert.Equal("摩擦产品", Hear("摩擦产品", 1, 0.1)); Assert.Equal("停", Hear("停", 0.03, 0.1)); Assert.Equal("给张三回一句", Hear("给张三回一句", 0.03, 1)); Assert.Equal("给张三回一句晚点到", Hear("给张三回一句晚点到", 0.2, 0.1));
     }
     [Fact] public void WhetherItWasAllHeardWhileSpeaking()
     {

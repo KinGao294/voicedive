@@ -4,7 +4,10 @@ using Xunit;
 
 namespace Tests;
 
+[CollectionDefinition("heavy", DisableParallelization = true)] public class Heavy;   // other tests watch the clock
+
 /// <summary>Made-up rooms with real recordings in them: what the PC says comes back to the microphone, late, from the walls as well, and the person talks at the same time.</summary>
+[Collection("heavy")]
 public class CancellerTests
 {
     static string Here([CallerFilePath] string f = "") => Path.Combine(Path.GetDirectoryName(f)!, "voices");

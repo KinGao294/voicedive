@@ -218,14 +218,14 @@ public sealed class Mouth(IVoice voice)
     /// <param name="since">When the text begins.</param>
     /// <param name="loud">Whether the microphone heard anything between two moments.</param>
     /// <param name="voiceAt">When the microphone last heard something.</param>
-    /// <param name="ours">Whether what the microphone heard between two moments was nearly all the PC itself.</param>
-    public string Without(string heard, double since, double voiceAt, Func<double, double, bool> loud, Func<double, double, bool>? ours = null)
+    /// <param name="share">How much was left of the sound between two moments when our own voice had been taken out of it. Measured: 1 to 8 % of a short reply, 6 to 50 % of the first greeting, whose way through the room is not known yet, and 11 % or more where a person speaks over us, mostly 30 to 40 %.</param>
+    public string Without(string heard, double since, double voiceAt, Func<double, double, bool> loud, Func<double, double, double>? share = null)
     {
         Note(); var now = Clock.Now; var l = Heard(since, loud).Select(s => new Echo.Said(s.Text, double.IsNaN(s.End) || voiceAt < s.End + 0.35, s.Cut, s.At < since - 0.3)).ToList();
         if (l.Count == 0) return heard; var left = Echo.Strip(heard, l); if (voiceAt >= voice.QuietSince + 0.35 || Reflex.Match(left) != null) return left;
-        if (ours?.Invoke(since, voiceAt + 0.05) == true) return "";
+        var rest = share?.Invoke(since, voiceAt + 0.05) ?? 1; if (rest < 0.08) return "";
         // Nobody made a sound after we had finished. Then a single odd word is our own voice, heard wrongly, and so is what sounds like it, or is no longer than what we said.
-        if (Echo.Count(left) < 2 || Echo.Garbled(left, l, voice.Speaking)) return ""; if (left == heard) return left;
+        if (Echo.Count(left) < 2 || Echo.Garbled(left, l, voice.Speaking)) return ""; if (left == heard && rest > 0.35) return left;
         double spoken = 0; var brief = true; foreach (var s in said.Where(s => l.Any(x => x.Text == s.Text))) { var all = Echo.Syllables(s.Text); if (double.IsNaN(s.End)) { spoken += Math.Min(all, (now - s.At) * 6); brief &= now - s.At < 2.5; } else spoken += all; }
         return brief && Echo.Syllables(heard) <= spoken + 1 ? "" : left;
     }

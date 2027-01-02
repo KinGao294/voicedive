@@ -91,8 +91,8 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
     public double Since { get { lock (gate) return since; } }
     /// <summary>Whether there was any sound worth the name between two moments of the last half minute.</summary>
     public bool Loudly(double from, double to) { lock (gate) { int n = 0, v = 0; foreach (var (at, voice, _, _) in lately) if (at >= from && at <= to) { n++; if (voice) v++; } return v >= 4 && v > n / 10; } }
-    /// <summary>Whether next to nothing was left of what the microphone heard between two moments once the PC's own sound had been taken out. Then the rest is the PC as well. Measured: 1 to 8 % is left of a reply at the start of a session, and 11 % or more where a person speaks over it.</summary>
-    public bool Ours(double from, double to) { lock (gate) { int n = 0; double left = 0, before = 0; foreach (var f in lately) if (f.Voice && f.At >= from && f.At <= to) { n++; left += f.Left; before += Math.Max(f.Before, f.Left); } return n >= 4 && left < 0.08 * before; } }
+    /// <summary>How much was left of what the microphone heard between two moments once the PC's own sound had been taken out, while the microphone is still learning to do that; otherwise all, 1.</summary>
+    public double Left(double from, double to) { lock (gate) { int n = 0; double left = 0, before = 0; foreach (var f in lately) if (f.Voice && f.At >= from && f.At <= to) { n++; left += f.Left; before += Math.Max(f.Before, f.Left); } return n < 4 ? 1 : left / before; } }
     /// <summary>Forget the current utterance; later results for the same audio are ignored.</summary>
     public void Consume() { lock (gate) { finals = partial = ""; changedAt = since = Clock.Now; peak = 0; age++; } }
 
