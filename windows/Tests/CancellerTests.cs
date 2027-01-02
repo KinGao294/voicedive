@@ -74,6 +74,8 @@ public class CancellerTests
         Piece[] trace = [.. Enumerable.Range(0, 50).Select(i => At(i, i == 20 ? 0.0019 : 0.0005, 0.1, true))]; Assert.True(Piece.Loudly(trace, 0, 1)); Assert.True(Piece.Share(trace, 0, 1) < 0.08);
         Piece[] person = [.. Enumerable.Range(0, 50).Select(i => At(i, i > 15 ? 0.015 : 0.0005, 0.1, true))]; Assert.True(Piece.Share(person, 0, 1) > 0.35);   // 16 dB softer than the speaker
         Piece[] alone = [.. Enumerable.Range(0, 50).Select(i => At(i, 0.0005, 0, true))]; Assert.False(Piece.Loudly(alone, 0, 1)); Assert.Equal(1, Piece.Share(alone, 0, 1)); Assert.Equal(1, Piece.Share([], 0, 1));   // a whisper while the PC is quiet
+        Assert.All(trace, p => Assert.True(p.Ours)); Assert.All(person.Skip(16), p => Assert.False(p.Ours)); Assert.All(alone, p => Assert.False(p.Ours));
+        (float[] Sound, bool Ours)[] before = [.. Enumerable.Range(0, 20).Select(i => (new[] { 1f }, i != 3))]; Assert.Equal([0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1], Ear.Opening(before).Select(x => x[0]));
         Piece[] ears = [.. Enumerable.Range(0, 50).Select(i => At(i, 0.0005, 0.0006, true))]; Assert.False(Piece.Loudly(ears, 0, 1));   // headphones
     }
     /// <summary>A reply, a minute without one, and the next. Windows lets the speaker hiss by one step in between, and learning from that is how everything was forgotten on a real PC.</summary>

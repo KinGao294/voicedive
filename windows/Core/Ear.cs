@@ -70,6 +70,8 @@ public readonly record struct Piece(double At, bool Voice, double Left, double B
 {
     /// <summary>What the speaker sent into the room counts as a sound too. When nearly all of it has been taken away, the speech model still makes words of the rest.</summary>
     bool Heard => Voice || Before > 320 * 0.0015 * 0.0015;
+    /// <summary>Whether this is only what is left of the PC's own sound. Measured: under 1 % of any reply once enough has been learned, and over a third where a person speaks over it.</summary>
+    public bool Ours => Left < 0.08 * Before;
     public static bool Loudly(IEnumerable<Piece> all, double from, double to) { int n = 0, v = 0; foreach (var p in all) if (p.At >= from && p.At <= to) { n++; if (p.Heard) v++; } return v >= 4 && v > n / 10; }
     /// <summary>Counted where there was a voice. Where there was hardly any, all of it counts.</summary>
     public static double Share(IEnumerable<Piece> all, double from, double to)
@@ -86,7 +88,7 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
     public readonly record struct Heard(string Text, double ChangedAt, double VoiceAt, bool Settled);
     const int Rate = 16000; const double Cut = 0.18;
     readonly Lock gate = new(); string finals = "", partial = ""; double changedAt, voiceAt, cutFor; float floor = 0.002f, peak, loud, quiet; int age; double since; readonly Queue<Piece> lately = new();
-    readonly record struct Frame(float[] Sound, bool Voice, bool Cut, int Age);
+    readonly record struct Frame(float[] Sound, bool Voice, bool Ours, bool Cut, int Age);
     Channel<Frame>? queue; volatile string[] expected = [];
     public bool Running { get; private set; }
     public volatile bool Muted;
@@ -139,11 +141,12 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
             floor = rms < floor ? floor * 0.9f + rms * 0.1f : floor * 0.9998f + rms * 0.0002f;   // slow, so long speech does not raise its own bar
             peak = Math.Max(peak, rms); var bar = Math.Clamp((20 * MathF.Log10(Math.Max(rms, 1e-6f)) + 52) / 34, 0, 1);   // quiet room to clear speech
             loud += (bar - loud) * (bar > loud ? 0.6f : 0.18f);
-            var voice = rms > Math.Max(0.0015f, floor * 3); if (voice) voiceAt = now; quiet = voice ? 0 : quiet + (float)s.Length / Rate; lately.Enqueue(new(now, voice, e, microphone.Before)); while (lately.Count > 1500) lately.Dequeue();
+            var voice = rms > Math.Max(0.0015f, floor * 3); var p = new Piece(now, voice, e, microphone.Before); lately.Enqueue(p); while (lately.Count > 1500) lately.Dequeue();
+            voice &= !p.Ours; if (voice) voiceAt = now; quiet = voice ? 0 : quiet + (float)s.Length / Rate;   // what is left of our own voice is nobody speaking
             // Words can arrive from speech too quiet for the level check; then their arrival marks the voice.
             var last = partial.Length > 0 && changedAt > voiceAt + 1 ? changedAt : voiceAt;
             var cut = last > cutFor && now - last > Cut && quiet > Cut; if (cut) cutFor = last;   // a busy PC hands the sound over late: then only the clock sees a pause
-            f = new(s, voice, cut, age);
+            f = new(s, voice, p.Ours, cut, age);
         }
         q.Writer.TryWrite(f);
     }
@@ -151,15 +154,15 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
     /// <summary>Feeds the model. It rests while nobody speaks, and every piece begins with the sound from just before the voice, so that no first syllable is lost.</summary>
     void Work(Recogniser m, ChannelReader<Frame> q)
     {
-        OnlineStream? s = null; var before = new Queue<float[]>(); int mine = 0; bool spoken = false; string[]? packed = null; byte[]? words = null;
+        OnlineStream? s = null; var before = new Queue<(float[] Sound, bool Ours)>(); int mine = 0; bool spoken = false; string[]? packed = null; byte[]? words = null;
         try
         {
             while (q.WaitToReadAsync().AsTask().GetAwaiter().GetResult())
                 while (q.TryRead(out var f))
                 {
                     if (f.Age != mine) { mine = f.Age; s?.Dispose(); s = null; }
-                    before.Enqueue(f.Sound); while (before.Count > (spoken ? 9 : 20)) before.Dequeue();   // behind a piece that was just finished only its silence is left to give
-                    if (s == null) { if (!f.Voice) { if (f.Cut) Take("", true, mine); continue; } if (packed != expected) words = m.Pack(packed = expected); s = m.Listen(words); foreach (var b in before) s.AcceptWaveform(Rate, b); spoken = true; }
+                    before.Enqueue((f.Sound, f.Ours)); while (before.Count > (spoken ? 9 : 20)) before.Dequeue();   // behind a piece that was just finished only its silence is left to give
+                    if (s == null) { if (!f.Voice) { if (f.Cut) Take("", true, mine); continue; } if (packed != expected) words = m.Pack(packed = expected); s = m.Listen(words); foreach (var b in Opening(before)) s.AcceptWaveform(Rate, b); spoken = true; }
                     else s.AcceptWaveform(Rate, f.Sound);
                     if (!f.Cut) { Take(m.Read(s), false, mine); continue; }
                     s.AcceptWaveform(Rate, new float[Rate * 8 / 10]); s.InputFinished(); Take(m.Read(s), true, mine); s.Dispose(); s = null;
@@ -168,6 +171,8 @@ public sealed class Ear(IMicrophone microphone, Func<Recogniser> model)
         catch (Exception e) { Log.Note("recogniser stopped: " + e.GetType().Name); }
         finally { s?.Dispose(); }
     }
+    /// <summary>The sound from just before the voice. What is left of our own voice in it becomes silence, or else the "I" of a reply and the person's "Scroll down" are heard as "Like scroll down". Not in the last 0.16 s, where a soft first consonant may be.</summary>
+    public static IEnumerable<float[]> Opening(IReadOnlyCollection<(float[] Sound, bool Ours)> before) => before.Select((b, i) => b.Ours && i < before.Count - 8 ? new float[b.Sound.Length] : b.Sound);
     void Take(string s, bool final, int mine)
     {
         lock (gate)
