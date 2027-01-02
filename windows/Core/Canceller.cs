@@ -7,8 +7,8 @@ namespace VoiceDive;
 public sealed class Canceller
 {
     public const int Hop = 256; const int N = 2 * Hop, Bins = Hop + 1, Parts = 25;   // the sound may take 0.4 s from being played to its last echo, which is enough for a Bluetooth speaker
-    const float Keep = 0.998f, Unknown = 0.1f;
-    readonly float[] xr = new float[Parts * Bins], xi = new float[Parts * Bins], wr = new float[Parts * Bins], wi = new float[Parts * Bins], unsure = new float[Parts * Bins], near = new float[Bins]; int at, turn, wrong;
+    const float Keep = 0.99f, Unknown = 0.1f;
+    readonly float[] xr = new float[Parts * Bins], xi = new float[Parts * Bins], wr = new float[Parts * Bins], wi = new float[Parts * Bins], unsure = new float[Parts * Bins], near = new float[Bins]; int at, turn, wrong, awake;
     readonly float[] played = new float[N], re = new float[N], im = new float[N], speaker = new float[Hop]; readonly Fft fft = new(N);
     double before = 1e-9, after = 1e-9, cross, most;
     /// <param name="drift">how far the two clocks run apart, if that is known from last time</param>
@@ -19,11 +19,10 @@ public sealed class Canceller
     /// <summary>By how many dB the speaker has been turned down since this was last asked, for the log.</summary>
     public double Less { get { var l = 10 * Math.Log10(before / after); before = after = 1e-9; return l; } }
 
-    /// <param name="mic">what the microphone heard, one block of Hop samples</param><param name="o">the same without what the PC played, one block later</param>
-    public void Process(ReadOnlySpan<float> mic, Span<float> o)
+    void Process(ReadOnlySpan<float> mic, Span<float> o)
     {
         // The spectrum of what was played, newest block first.
-        Take(speaker); played.AsSpan(Hop).CopyTo(played); speaker.CopyTo(played, Hop); played.CopyTo(re, 0); Array.Clear(im); fft.Run(re, im, false);
+        played.AsSpan(Hop).CopyTo(played); speaker.CopyTo(played, Hop); played.CopyTo(re, 0); Array.Clear(im); fft.Run(re, im, false);
         at = (at + Parts - 1) % Parts; re.AsSpan(0, Bins).CopyTo(xr.AsSpan(at * Bins)); im.AsSpan(0, Bins).CopyTo(xi.AsSpan(at * Bins));
         // What should arrive of it at the microphone.
         Span<float> yr = stackalloc float[Bins], yi = stackalloc float[Bins], doubt = stackalloc float[Bins]; yr.Clear(); yi.Clear(); doubt.Clear();
@@ -37,8 +36,9 @@ public sealed class Canceller
         // What is left over, as a spectrum.
         Span<float> er = stackalloc float[Bins], ei = stackalloc float[Bins]; Ahead(e, er, ei); Ahead(y, yr, yi); Follow(er, ei, yr, yi);
         for (int k = 0; k < Bins; k++) near[k] = 0.8f * near[k] + 0.2f * (er[k] * er[k] + ei[k] * ei[k]);
-        // Learn from it: fast where the way of the sound is still unknown, hardly at all where somebody speaks.
-        for (int p = 0; p < Parts; p++)
+        // Learn from it: fast where the way of the sound is still unknown, hardly at all where somebody speaks. And not from a speaker that is quiet: Windows lets it hiss too softly to be heard, and what was learned would fade away.
+        double now = 0; foreach (var v in speaker) now += v * v; awake = now > Hop * 1e-7 ? Parts : awake - 1;
+        for (int p = 0; p < Parts && awake > 0; p++)
         {
             int x = (at + p) % Parts * Bins, w = p * Bins;
             for (int k = 0; k < Bins; k++)
@@ -76,8 +76,40 @@ public sealed class Canceller
 
     // MARK: two clocks
 
-    const int Ring = 32768, Taps = 16, Steps = 128, Cushion = 320; readonly float[] ring = new float[Ring]; long wrote, last; double reads, rate, least = double.MaxValue; int still; static readonly float[] between = Between();
-    readonly float[] lr = new float[Bins], li = new float[Bins], lm = new float[Bins], ly = new float[Bins];
+    const int Rate = 16000, Ring = 32768, Taps = 16, Steps = 128;
+    const int Lead = Rate / 100, Patience = Rate * 6 / 100;   // the speaker is read a little ahead, because no clock is exact and an echo cannot come before its sound; and a piece that is late is waited for, but not for long
+    readonly float[] ring = new float[Ring], ears = new float[Ring], mic = new float[Hop]; long wrote, got, done, alive = -Ring; (long N, double At) sound, ear; double reads = -1, rate; int off; static readonly float[] between = Between();
+    /// <summary>How much faster the clock of the speaker runs than that of the microphone, in parts per million.</summary>
+    public double Drift => rate * 1e6;
+    /// <summary>What the PC is playing, in pieces of any size, as it comes.</summary><param name="at">the moment of its first sample, in seconds</param>
+    public void Play(ReadOnlySpan<float> s, double at) { sound = (wrote, at); alive = got; foreach (var x in s) ring[(int)(wrote++ & (Ring - 1))] = x; }
+    /// <summary>What the microphone heard, in pieces of any size, as it comes.</summary><param name="at">the moment of its first sample, by the same clock</param>
+    public void Hear(ReadOnlySpan<float> s, double at) { ear = (got, at); foreach (var x in s) ears[(int)(got++ & (Ring - 1))] = x; }
+    /// <summary>The next block of Hop samples without what the PC played, if there is one yet. It is one block older than what went into it.</summary>
+    public bool Next(Span<float> o)
+    {
+        if (got - done < Hop) return false;
+        // The two sounds arrive in any order, and the speaker often after its own echo. What belongs together is told by the time that each piece carries.
+        var gone = got - alive > Rate / 4; var due = sound.N + (ear.At + (double)(done - ear.N) / Rate - sound.At) * Rate + Lead;
+        if (!gone)
+        {
+            if (reads < 0) Place(due);
+            if (wrote < reads + Hop * (1 + rate) + Taps / 2 && got - done < Hop + Patience) return false;
+            off = Math.Abs(reads - due) > Lead * 2 ? off + 1 : 0; if (off > 16 || Math.Abs(reads - due) > Ring / 4) Place(due);   // sound went missing on one of the two sides
+        }
+        for (int i = 0; i < Hop; i++) mic[i] = ears[(int)(done + i & (Ring - 1))]; done += Hop; if (gone) { Array.Clear(speaker); reads = -1; } else Take(speaker); Process(mic, o); return true;
+    }
+    void Place(double due) { reads = Math.Max(0, Math.Round(due)); off = 0; Forget(); }
+    void Take(Span<float> o)
+    {
+        for (int i = 0; i < Hop; i++)
+        {
+            var p = reads + i * (1 + rate); var k = (long)Math.Floor(p); var f = (p - k) * Steps; int s = (int)f; var g = (float)(f - s); float v = 0;
+            for (int t = 0; t < Taps; t++) { var j = k + t - (Taps / 2 - 1); if (j < 0 || j >= wrote) continue; var c = between[s * Taps + t]; v += ring[(int)(j & (Ring - 1))] * (c + g * (between[Math.Min(Steps, s + 1) * Taps + t] - c)); }
+            o[i] = v;
+        }
+        reads += Hop * (1 + rate);
+    }
     /// <summary>The values between two samples, for every 128th of the way.</summary>
     static float[] Between()
     {
@@ -89,24 +121,7 @@ public sealed class Canceller
         }
         return t;
     }
-    /// <summary>How much faster the clock of the speaker runs than that of the microphone, in parts per million.</summary>
-    public double Drift => rate * 1e6;
-    /// <summary>What the PC is playing, in pieces of any size, as it comes.</summary>
-    public void Play(ReadOnlySpan<float> s) { foreach (var x in s) ring[(int)(wrote++ & (Ring - 1))] = x; }
-    /// <summary>The next block of it, in step with the microphone.</summary>
-    void Take(Span<float> o)
-    {
-        if (wrote != last) still = 0; else if (++still > 6) { o.Clear(); return; }   // nothing arrives any more
-        last = wrote; var ahead = wrote - reads - Hop * (1 + rate) - Taps; least = Math.Min(least, ahead);
-        if (ahead < 0 || ahead > Ring - 4 * Hop || turn % 64 == 63 && least > 2400) { reads = Math.Max(0, wrote - Hop - Taps - Cushion); least = double.MaxValue; Forget(); } else if (turn % 64 == 63) least = double.MaxValue;   // the start, or sound went missing on one of the two sides
-        for (int i = 0; i < Hop; i++)
-        {
-            var p = reads + i * (1 + rate); var k = (long)Math.Floor(p); var f = (p - k) * Steps; int s = (int)f; var g = (float)(f - s); float v = 0;
-            for (int t = 0; t < Taps; t++) { var j = k + t - (Taps / 2 - 1); if (j < 0 || j >= wrote) continue; var c = between[s * Taps + t]; v += ring[(int)(j & (Ring - 1))] * (c + g * (between[Math.Min(Steps, s + 1) * Taps + t] - c)); }
-            o[i] = v;
-        }
-        reads += Hop * (1 + rate);
-    }
+    readonly float[] lr = new float[Bins], li = new float[Bins], lm = new float[Bins], ly = new float[Bins];
     /// <summary>Speaker and microphone are often two devices, and no two clocks run alike: one part in ten thousand is enough to blur within a second what was learned.
     /// When what was expected keeps coming a little early or late, the speaker is read a little faster or slower.</summary>
     void Follow(ReadOnlySpan<float> er, ReadOnlySpan<float> ei, ReadOnlySpan<float> yr, ReadOnlySpan<float> yi)

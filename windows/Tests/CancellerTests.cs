@@ -24,14 +24,19 @@ public class CancellerTests
         var s = Enumerable.Range(0, far.Length).Select(i => { var t = i * (1 + ppm * 1e-6); var k = (int)t; var f = (float)(t - k); return k + 1 < far.Length ? far[k] * (1 - f) + far[k + 1] * f : 0; }).ToArray();
         var o = new float[far.Length]; Parallel.For(delay, o.Length, n => { float v = 0; for (int k = 0; k < h.Length && n - delay - k >= 0; k++) v += h[k] * s[n - delay - k]; o[n] = (float)(v * loud); }); return o;
     }
-    static float[] Run(Canceller c, float[] mic, float[] far, double ppm = 0, Func<int, bool>? arrives = null)
+    /// <summary>As the pieces come on a real PC: what the speaker plays is told later than what the microphone heard at the same time, and never evenly.</summary>
+    static float[] Run(Canceller c, float[] mic, float[] far, double ppm = 0, Func<int, bool>? arrives = null, double late = 0.018)
     {
-        var o = new float[mic.Length]; int sent = 0;
-        for (int i = 0; i + Canceller.Hop <= mic.Length; i += Canceller.Hop) { for (var now = Math.Min(far.Length, (int)((i + Canceller.Hop) * (1 + ppm * 1e-6))) / 160 * 160; sent < now; sent += 160) if (arrives?.Invoke(sent) != false) c.Play(far.AsSpan(sent, 160)); c.Process(mic.AsSpan(i, Canceller.Hop), o.AsSpan(i, Canceller.Hop)); }
-        return o;
+        var o = new List<float>(); var b = new float[Canceller.Hop]; var r = new Random(5); int sent = 0; double rate = 16000 * (1 + ppm * 1e-6), wait = late;
+        for (int i = 0; i + 160 <= mic.Length; i += 160)
+        {
+            for (; sent + 160 <= far.Length && (sent + 160) / rate + wait <= (i + 160) / 16000.0; sent += 160, wait = late + r.NextDouble() * 0.01) if (arrives?.Invoke(sent) != false) c.Play(far.AsSpan(sent, 160), 100 + sent / rate + r.NextDouble() * 0.001);
+            c.Hear(mic.AsSpan(i, 160), 100 + i / 16000.0 + r.NextDouble() * 0.001); while (c.Next(b)) o.AddRange(b);
+        }
+        while (o.Count < mic.Length + Canceller.Hop) o.Add(0); return [.. o];
     }
 
-    [Theory, InlineData(300, 0.5, 0), InlineData(900, 1.5, 0), InlineData(3600, 0.6, 0), InlineData(700, 0.6, 80), InlineData(700, 0.6, -120)]
+    [Theory, InlineData(0, 1, 0), InlineData(300, 0.5, 0), InlineData(900, 1.5, 0), InlineData(3600, 0.6, 0), InlineData(700, 0.6, 80), InlineData(700, 0.6, -120)]
     public void ItsOwnVoiceGoesAway(int delay, double loud, double ppm)
     {
         var far = talk.Value; var mic = Echo(far, delay, loud, ppm); var c = new Canceller(); var o = Run(c, mic, far, ppm); var late = mic.Length * 2 / 3; var less = Decibel(Power(mic.AsSpan(late)), Power(o.AsSpan(late)));
@@ -44,13 +49,19 @@ public class CancellerTests
     }
     [Fact] public void NothingIsChangedWhileThePcIsQuiet()
     {
-        var person = Wav("zh/question.wav"); var o = Run(new(), person, new float[person.Length]); for (int i = Canceller.Hop; i + Canceller.Hop < person.Length / Canceller.Hop * Canceller.Hop; i++) Assert.Equal(person[i - Canceller.Hop], o[i], 1e-3f);
+        var person = Wav("zh/question.wav"); var o = Run(new(), person, new float[person.Length]); for (int i = Canceller.Hop; i < person.Length - 1600; i++) Assert.Equal(person[i - Canceller.Hop], o[i], 1e-3f);
         var alone = Run(new(), person, [], arrives: _ => false); Assert.True(Decibel(Power(alone), Power(person)) > -0.5);   // no speaker at all
     }
     /// <summary>With headphones on, what is played never reaches the microphone: there is nothing to take away, and as little as possible may be taken by mistake.</summary>
     [Theory, InlineData(0, 0.88), InlineData(100_000, 0.93)] public void HeadphonesDoNotHurt(int from, double least)
     {
         var far = talk.Value; var person = Wav("zh/question.wav"); var said = new float[far.Length]; person.CopyTo(said, from); var same = Same(said, Run(new(), said, far), from, from + person.Length); Assert.True(same > least, $"the same by {same * 100:0.0} %");
+    }
+    /// <summary>A reply, a minute without one, and the next. Windows lets the speaker hiss by one step in between, and learning from that is how everything was forgotten on a real PC.</summary>
+    [Fact] public void ItRemembersThroughThePauses()
+    {
+        var r = new Random(7); var far = new float[1_120_000]; talk.Value.AsSpan(0, 64_000).CopyTo(far); talk.Value.AsSpan(64_000, 48_000).CopyTo(far.AsSpan(1_040_000)); for (int i = 0; i < far.Length; i++) far[i] += (r.Next(3) - 1) / 32768f;
+        var mic = Echo(far, 200, 0.5); for (int i = 0; i < mic.Length; i++) mic[i] += (r.Next(3) - 1) / 32768f; var o = Run(new(), mic, far); var less = Decibel(Power(mic.AsSpan(1_040_000, 48_000)), Power(o.AsSpan(1_040_000, 48_000))); Assert.True(less > 20, $"{less:0} dB less");
     }
     [Theory, InlineData("volume"), InlineData("quieter"), InlineData("moved"), InlineData("gap")]
     public void ItLearnsAnew(string what)

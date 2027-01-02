@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using static VoiceDive.Lang;
 
@@ -42,10 +43,12 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
             for (int i = 0; i < 20 && Mine(mine); i++) Thread.Sleep(50); if (!Mine(mine)) return;
         }
     }
+    /// <summary>The moment of the first sample of a piece, in seconds. Where a driver does not tell, or tells nonsense, it is the moment when the piece came.</summary>
+    public static double When(long clock, uint flags, int count) { double now = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency, at = clock / 1e7; return (flags & 4) != 0 || at > now + 0.1 || at < now - 1 ? now - (double)count / Rate : at; }
 #if TESTING
     /// <summary>Everything that came from the microphone and from the speaker, in the order in which it came, to go through it again elsewhere.</summary>
     public static BinaryWriter? Trace;
-    public static unsafe void Traced(char from, long clock, short* s, int count, bool quiet) { if (Trace == null) return; Trace.Write((byte)from); Trace.Write(clock); Trace.Write(System.Diagnostics.Stopwatch.GetTimestamp()); Trace.Write(count); if (quiet) Trace.Write(new byte[count * 2]); else Trace.Write(new ReadOnlySpan<byte>(s, count * 2)); }
+    public static unsafe void Traced(char from, long clock, short* s, int count, bool quiet) { if (Trace == null) return; Trace.Write((byte)from); Trace.Write(clock); Trace.Write(Stopwatch.GetTimestamp()); Trace.Write(count); if (quiet) Trace.Write(new byte[count * 2]); else Trace.Write(new ReadOnlySpan<byte>(s, count * 2)); }
 #endif
     unsafe void Listen(Action<float[]> frame, int mine, TaskCompletionSource<Exception?> ready)
     {
@@ -55,7 +58,7 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
         var format = new Com.Format { Tag = 1, Channels = 1, Rate = Rate, Bytes = Rate * 2, Block = 2, Bits = 16 };
         client.Initialize(0, 0x80000000 | 0x08000000 | 0x00040000, 1_000_000, 0, ref format, 0); using var tick = new AutoResetEvent(false); client.SetEventHandle(tick.SafeWaitHandle.DangerousGetHandle());
         var capture = (Com.ICapture)client.GetService(typeof(Com.ICapture).GUID); client.Start(); ready.TrySetResult(null); var piece = new float[Piece]; int n = 0; var looked = Clock.Now;
-        Speaker? speaker = null; Canceller? echo = null; float[] block = new float[Canceller.Hop], clean = new float[Canceller.Hop]; int b = 0; double told = Clock.Now;
+        Speaker? speaker = null; Canceller? echo = null; float[] heard = new float[1600], clean = new float[Canceller.Hop]; double told = Clock.Now;
         void Give(float x) { piece[n++] = x; if (n == Piece) { frame(piece); piece = new float[Piece]; n = 0; } }
         void Connect()
         {
@@ -76,17 +79,15 @@ sealed class Microphone(int category = 0, int options = 0, bool cancel = true) :
 #if TESTING
                     Traced('M', clock, s, count, (flags & 2) != 0);
 #endif
-                    for (int i = 0; i < count; i++)
-                    {
-                        var x = (flags & 2) != 0 ? 0 : s[i] / 32768f;
+                    if (heard.Length < count) heard = new float[count];
+                    for (int i = 0; i < count; i++) heard[i] = (flags & 2) != 0 ? 0 : s[i] / 32768f;
 #if TESTING
-                        if (Mix != null) x += Mix();
+                    if (Mix != null) for (int i = 0; i < count; i++) heard[i] += Mix();
 #endif
-                        if (echo == null) { Give(x); continue; }
-                        block[b++] = x; if (b == block.Length) { b = 0; echo.Process(block, clean); foreach (var c in clean) Give(c); }
-                    }
+                    if (echo != null) echo.Hear(heard.AsSpan(0, count), When(clock, flags, count)); else for (int i = 0; i < count; i++) Give(heard[i]);
                     capture.ReleaseBuffer(count);
                 }
+                while (echo?.Next(clean) == true) foreach (var x in clean) Give(x);
                 if (Clock.Now - looked > 2) { looked = Clock.Now; if (all.Default(1, 0).Id() != id) { Log.Note("another microphone is the usual one now"); return; } if (cancel && Speaker.Usual(all) != (speaker?.Id ?? "")) Connect(); }
                 if (echo != null && Clock.Now - told > 20) Tell();
             }
@@ -119,7 +120,7 @@ sealed class Speaker : IDisposable
 #if TESTING
             Microphone.Traced('S', clock, (short*)data, count, (flags & 2) != 0);
 #endif
-            for (int i = 0; i < count; i++) s[i] = (flags & 2) != 0 ? 0 : ((short*)data)[i] / 32768f; c.Play(s.AsSpan(0, count)); capture.ReleaseBuffer(count);
+            for (int i = 0; i < count; i++) s[i] = (flags & 2) != 0 ? 0 : ((short*)data)[i] / 32768f; c.Play(s.AsSpan(0, count), Microphone.When(clock, flags, count)); capture.ReleaseBuffer(count);
         }
     }
     public void Dispose() { foreach (var c in new[] { play, listen }) try { c.Stop(); } catch (COMException) { } foreach (var o in new object[] { render, capture, play, listen }) Marshal.ReleaseComObject(o); }
