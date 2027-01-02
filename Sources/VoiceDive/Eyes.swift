@@ -14,6 +14,12 @@ final class Feed: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendabl
         let rows = Set(inside.map { $0 / Self.cols })
         return rows.isEmpty ? 0 : Double(Set(inside.filter(touched.contains).map { $0 / Self.cols }).count) / Double(rows.count)
     }
+    /// How much of an area has changed altogether. A scroll bar that lights up touches every row, but hardly any of the area.
+    fileprivate func part(_ area: CGRect) -> Double {
+        let tw = frame.width / CGFloat(Self.cols), th = frame.height / CGFloat(Self.rows)
+        let inside = (0..<(Self.cols * Self.rows)).filter { area.contains(CGPoint(x: frame.minX + (CGFloat($0 % Self.cols) + 0.5) * tw, y: frame.minY + (CGFloat($0 / Self.cols) + 0.5) * th)) }
+        return inside.isEmpty ? 0 : Double(inside.filter(touched.contains).count) / Double(inside.count)
+    }
     fileprivate var dirty = CGRect.null
     fileprivate var touched: Set<Int> = []   // tiles that changed since the last mark
     private var prints: [UInt64] = []
@@ -113,6 +119,7 @@ final class Eyes: @unchecked Sendable {
     /// Starts watching for movement; `moved` then tells how much of an area, from top to bottom, has changed since.
     func mark() { q.sync { feeds.forEach { $0.touched = [] } } }
     func moved(_ area: CGRect) -> Double { q.sync { feeds.map { $0.share(area) }.max() ?? 0 } }
+    func changed(_ area: CGRect) -> Double { q.sync { feeds.map { $0.part(area) }.max() ?? 0 } }
     func refresh(after d: Double) { q.async { self.schedule(d) } }
     /// Waits for quiet, but never longer than half a second while something keeps moving.
     private func schedule(_ delay: Double) {
@@ -153,11 +160,10 @@ final class Eyes: @unchecked Sendable {
         s.windowTitle = s.windows.first?.title ?? ""
         if !Gate.hiddenBundles.contains(s.bundleID) {
             s.items = controls(app.processIdentifier)
-            let labelled = s.items.lazy.filter { $0.kind != "文字" }.count
             if let front = s.windows.first?.frame {
                 let (px, display, changed) = look(at: front)
                 let win = front.intersection(display)
-                if labelled < 25, let px, !win.isEmpty {
+                if let px, !win.isEmpty, Sight.needsReading(s.items, window: win) {
                     let id = "\(app.processIdentifier)|\(s.windowTitle)|\(win)"
                     var area = changed.isNull ? .null : changed.insetBy(dx: -12, dy: -12).intersection(win)
                     if id != textWindow || area.width * area.height > 0.5 * win.width * win.height { area = win; text = []; textWindow = id }
@@ -170,6 +176,25 @@ final class Eyes: @unchecked Sendable {
         s.updated = Date()
         lock.withLock { s.version = _state.version + 1; _state = s }
         Log.note("eyes \(Int((CACurrentMediaTime() - t0) * 1000)) ms, \(s.items.count) items, \(s.items.filter { $0.source == .text }.count) from text")
+    }
+
+    /// An app's window by its title, or the one it is using.
+    static func window(of pid: pid_t, titled: String? = nil) -> AXUIElement? {
+        let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app, 0.3); var v: CFTypeRef?
+        if let titled, !titled.isEmpty, AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &v) == .success, let all = v as? [AXUIElement] {
+            // Chrome adds its own name to this title: "News - Google Chrome - Ann".
+            for w in all { var t: CFTypeRef?; if AXUIElementCopyAttributeValue(w, kAXTitleAttribute as CFString, &t) == .success, let s = t as? String, s == titled || s.hasPrefix(titled + " - ") { return w } }
+        }
+        for a in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] { if AXUIElementCopyAttributeValue(app, a as CFString, &v) == .success, let v, CFGetTypeID(v) == AXUIElementGetTypeID() { return (v as! AXUIElement) } }
+        return nil
+    }
+    /// The windows of an app that are on the screen now, with their titles.
+    static func titles(_ pid: pid_t) -> [CGWindowID: String] {
+        var out: [CGWindowID: String] = [:]
+        for d in CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? [] where d[kCGWindowOwnerPID] as? Int32 == pid && d[kCGWindowLayer] as? Int == 0 {
+            if let n = d[kCGWindowNumber] as? CGWindowID, let b = d[kCGWindowBounds], let r = CGRect(dictionaryRepresentation: b as! CFDictionary), r.width > 80, r.height > 60 { out[n] = d[kCGWindowName] as? String ?? "" }
+        }
+        return out
     }
 
     /// Just which window is in front and where, cheap enough to ask for many times a second.

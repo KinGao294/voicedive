@@ -43,6 +43,11 @@ public enum Gate {
     /// The model's opinion of what they want never counts as permission.
     public static func direct(_ a: Action, goal: String, bundleID: String) -> Verdict {
         if asked(goal) { return .allow }
+        switch a {   // closing is all that "关掉" allows: the buttons of a window that asks back stay with the user
+        case .close, .key(KeyCombo("w", ["cmd"])): if Reflex.wantsClosed(goal) { return .allow }
+        case .key(KeyCombo("q", ["cmd"])): if Reflex.wantsClosed(goal), ["退出", "应用", "软件", "程序"].contains(where: goal.contains) || goal.says(["quit", "exit", "app"]) { return .allow }
+        default: break
+        }
         if case .key(let k) = a, k.key == "return", k.mods.isEmpty, !chats.contains(bundleID), !terminals.contains(bundleID) { return .allow }
         if case .click(let i) = a, !isRisky(i.name), !agreeing.contains(i.name.lowercased()) { return .allow }
         return .deny(L("\(a.summary)这一步你没说要做，我先没动。要做就直接说", "I held back on “\(a.summary)”, because you didn’t ask for it. Just say so if you want it"))
@@ -66,6 +71,7 @@ public enum Gate {
             if k.mods.contains("cmd"), ["delete", "q", "w"].contains(k.key), !userSaidIt { return .confirm(a.summary) }
         case .openURL(let u):
             guard let s = URL(string: u)?.scheme?.lowercased(), ["http", "https"].contains(s) || Page.isForm(u) else { return .deny(L("只能打开网页地址", "I can only open web addresses")) }
+        case .close: if !userSaidIt { return .confirm(a.summary) }
         case .openApp, .focusWindow, .scroll, .volume, .appearance: break
         }
         return .allow

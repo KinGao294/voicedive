@@ -26,6 +26,12 @@ public enum Candidates {
         var out: [Action] = number(top.map { $0.2 }).map { .click($0) }
         for w in state.windows.dropFirst().prefix(8) { out.append(.focusWindow(w)) }
         for a in apps.filter({ overlap(goal, $0) > 0.3 }).prefix(5) { out.append(.openApp(a)) }
+        // Without these the model takes the nearest thing it is offered, Escape or the way back, and calls it closed.
+        if Reflex.wantsClosed(goal) {
+            out.append(.close(.page))
+            if goal.contains("窗") || goal.says(["window"]) { out.append(.close(.window(nil))) }   // a whole window may hold thirty tabs
+            if !state.app.isEmpty, overlap(goal, state.app) > 0.3 || ["应用", "软件", "程序"].contains(where: goal.contains) || goal.says(["app"]) { out.append(.close(.app(state.app))) }
+        }
         out += [.scroll(6), .scroll(-6), .key(KeyCombo("[", ["cmd"])), .key(KeyCombo("escape"))]
         return out
     }

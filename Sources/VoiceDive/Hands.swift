@@ -62,12 +62,34 @@ final class Hands: @unchecked Sendable {
         case .key(let k): return key(k, e)
         case .type(let t): return type(t, e)
         case .scroll(let n): return wheel(n, at: CGEvent(source: nil)?.location ?? .zero, page: 700, e)
+        case .close(let c): return close(c, e)
         case .appearance(let dark): return Self.look(dark: dark)
         case .volume(let d):
             var err: NSDictionary?
             NSAppleScript(source: "set volume output volume ((output volume of (get volume settings)) + (\(d)))")?.executeAndReturnError(&err)
             return err == nil
         }
+    }
+
+    /// ⌘W for a tab or a page, the red button for a window, and for an app the same as its Quit command, so it can still ask about unsaved work.
+    private func close(_ c: Closing, _ e: Int) -> Bool {
+        switch c {
+        case .page: return key(KeyCombo("w", ["cmd"]), e)
+        case .window(let w):
+            guard live(e), let pid = w?.pid ?? NSWorkspace.shared.frontmostApplication?.processIdentifier else { return false }
+            if let x = Eyes.window(of: pid, titled: w?.title) {
+                var b: CFTypeRef?
+                if AXUIElementCopyAttributeValue(x, kAXCloseButtonAttribute as CFString, &b) == .success, let b, CFGetTypeID(b) == AXUIElementGetTypeID(), AXUIElementPerformAction(b as! AXUIElement, kAXPressAction as CFString) == .success { return true }
+            }
+            return pid == NSWorkspace.shared.frontmostApplication?.processIdentifier && key(KeyCombo("w", ["cmd"]), e)
+        case .app(let n):
+            guard live(e), let app = running(n) else { return false }
+            return app.terminate()
+        }
+    }
+    func running(_ app: String) -> NSRunningApplication? {
+        guard let u = apps.url(app) else { return nil }
+        return Bundle(url: u)?.bundleIdentifier.flatMap { NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }
     }
 
     /// Switches the whole Mac between light and dark at once. System Events could do it too, but only after one more permission prompt.

@@ -117,6 +117,31 @@ public enum Reflex {
         return t[d] == "down" ? n : -n
     }
 
+    /// Whether the user's own words ask for something to be closed.
+    public static func wantsClosed(_ s: String) -> Bool {
+        if !s.isEastAsian { return s.says(["close", "quit", "exit"]) && !s.says(["don't close", "do not close", "don't quit", "do not quit", "don’t close", "don’t quit"]) }
+        func has(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
+        return has("关闭|关掉|关上|关了|关一下|关下|叉掉|退出|把.+关|[帮给]我关|^关(?!注|于|机|键|心|系|联|节)") && !has("(?:不要|别|不用|先别|不能)(?:给我|把.*)?(?:关|叉|退出)")
+    }
+    /// "关闭这个公众号文章", "把这个窗口关了", "close this tab", "退出微信". Nil when the words leave open what is meant ("关掉它", "关闭弹窗"); then the model looks at the screen.
+    static func closing(_ t: String, windows: [WindowInfo], resolveApp: (String) -> String?) -> Closing? {
+        guard t.count <= 40 else { return nil }
+        func inside(_ p: String) -> String? {
+            guard let m = try? NSRegularExpression(pattern: p).firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let r = Range(m.range(at: 1), in: t) else { return nil }
+            return String(t[r])
+        }
+        func fits(_ s: String, _ p: String) -> Bool { s.range(of: "^(?:\(p))$", options: .regularExpression) != nil }
+        if let n = inside("^(?:退出|quit|exit)(.+)$") ?? inside("^(?:把|将)(.+?)(?:给我|给)?退出$") { return (resolveApp(n) ?? resolveApp(bare(n))).map(Closing.app) }
+        guard let n = inside("^(?:关闭|关掉|关上|关了|叉掉|关(?!注|于|机|键|心|系|联|节)|close)(?:一下)?(.+)$") ?? inside("^(?:把|将)(.+?)(?:给我|给)?(?:关闭|关掉|关上|关|叉掉)$") else { return nil }
+        let this = "(?:这个|那个|这一个|这篇|那篇|这一篇|这条|这张|这份|这|那|当前|现在|最前面|前面|眼前|打开|正在看|我|的)*", that = "(?:the|this|that|my|current|front|browser|web)*"
+        if fits(n, this + "(?:标签页?|tab页?|网页|页面|(?:公众号)?文章|公众号|推文|帖子|文档|文件|图片|小程序)") || fits(n, that + "(?:tab|page|webpage|website|site|article|post|document|doc|file|picture|image)") { return .page }
+        if fits(n, this + "窗口?") || fits(n, that + "window") { return .window(nil) }
+        // An app by its name: its window goes, the app itself stays. Only one that has a window, so that "关掉蓝牙" still means the switch.
+        let app = ["的窗口", "窗口"].first(where: n.hasSuffix).map { String(n.dropLast($0.count)) } ?? n
+        for a in [app, bare(app)] { if let w = windows.first(where: { normalize($0.app) == a }) ?? resolveApp(a).flatMap({ r in windows.first { $0.app == r } }) { return .window(w) } }
+        return nil
+    }
+
     static let openPrefixes = ["打开", "切换到", "切到", "启动", "回到", "去", "open", "switchbackto", "switchto", "launch", "start", "gobackto", "goto", "bringup"]
     /// The name without "the" or "app" around it.
     private static func bare(_ n: String) -> String {
@@ -134,6 +159,7 @@ public enum Reflex {
         if let n = scroll(t) { return (.act(.scroll(n)), 0.12) }
         if let on = voice(t) { return (.voice(on), 0.2) }
         if let dark = appearance(t) { return (.act(.appearance(dark: dark)), 0.2) }
+        if let c = closing(t, windows: windows, resolveApp: resolveApp) { return (.act(.close(c)), 0.3) }
         for p in openPrefixes where t.hasPrefix(p) && t.count > p.count {
             let full = String(t.dropFirst(p.count)), short = p.first!.isASCII ? bare(full) : full
             for name in short == full ? [full] : [full, short] {

@@ -61,6 +61,13 @@ public struct KeyCombo: Equatable, Sendable {
     }
 }
 
+/// Something to close: what is in front inside a window (a tab, a page, a document), a whole window, or an app.
+public enum Closing: Equatable, Sendable {
+    case page
+    case window(WindowInfo?)   // nil is the one in front
+    case app(String)
+}
+
 public enum Action: Equatable, Sendable {
     case click(ScreenItem)
     case openApp(String)
@@ -70,6 +77,7 @@ public enum Action: Equatable, Sendable {
     case type(String)
     case scroll(Int)          // positive = towards the end of the page; 6 is about three quarters of the visible part
     case volume(Int)
+    case close(Closing)
     /// Dark (true) or light (false) look of the whole Mac.
     case appearance(dark: Bool)
 
@@ -86,6 +94,10 @@ public enum Action: Equatable, Sendable {
         case .type(let t): let x = "“\(t.prefix(40))\(t.count > 40 ? "…" : "")”"; return L("输入\(x)", "Type \(x)")
         case .scroll(let n): return n > 0 ? L("往下滚动", "Scroll down") : L("往上滚动", "Scroll up")
         case .appearance(let dark): return dark ? L("换成深色模式", "Switch to dark mode") : L("换成浅色模式", "Switch to light mode")
+        case .close(.page): return L("关闭最前面的标签页、网页、文章或文档", "Close the tab, page, article or document in front")
+        case .close(.window(nil)): return L("关闭最前面的整个窗口", "Close the whole front window")
+        case .close(.window(let w?)): return L("关闭\(w.app)的窗口", "Close the window of \(w.app)")
+        case .close(.app(let n)): return L("退出\(n)", "Quit \(n)")
         case .volume(let n): return n > 0 ? L("调大音量", "Turn the volume up") : L("调小音量", "Turn the volume down")
         }
     }
@@ -98,6 +110,8 @@ public enum Action: Equatable, Sendable {
         case .type: return L("写好了", "It’s written")
         case .appearance(let dark): return dark ? L("换成深色了", "Dark mode is on") : L("换成浅色了", "Light mode is on")
         case .click: return L("办好了", "Done")
+        case .close(.app(let n)): return L("\(n)退出了", "\(n) has quit")
+        case .close: return L("关掉了", "Closed")
         case .scroll, .key, .volume: return nil
         }
     }
