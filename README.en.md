@@ -410,6 +410,20 @@ Open an issue if something annoys you, send a PR if you write Swift, or simply r
 
 ---
 
+## Star History
+
+<div align="center">
+  <a href="https://www.star-history.com/?repos=kingao294%2Fvoicedive&amp;type=date&amp;legend=top-left">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=kingao294/voicedive&amp;type=date&amp;legend=top-left&amp;theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=kingao294/voicedive&amp;type=date&amp;legend=top-left" />
+      <img src="https://api.star-history.com/chart?repos=kingao294/voicedive&amp;type=date&amp;legend=top-left" alt="VoiceDive's GitHub stars over time" width="720" />
+    </picture>
+  </a>
+</div>
+
+---
+
 ## License
 
 Licensed under **[PolyForm Noncommercial 1.0.0](LICENSE)**:
