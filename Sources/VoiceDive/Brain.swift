@@ -89,55 +89,41 @@ final class Brain: @unchecked Sendable {
         return r
     }
 
-    /// Tries a profile out without choosing it: looks for the model in the service's list, then has it pick a button on a made-up screen, as in real use. Nothing of the user's is sent.
-    static func test(_ p: APIProfile) async -> (good: Bool, words: String) {
-        var unknown: Data?
-        switch await list(p) {
-        case .failure(let e): return (false, e.words)
-        case .success(let d): if let d, (try? p.isListed(in: d)) == false { unknown = d }
+    struct TestCheck: Sendable { let good: Bool; let words: String }
+    struct TestResult: Sendable { let slow: TestCheck; let fast: TestCheck; var good: Bool { slow.good && fast.good }; var words: String { slow.words + "\n" + fast.words } }
+
+    /// Tests both configured models with harmless sample prompts and does not choose the profile.
+    static func test(_ p: APIProfile) async -> TestResult {
+        let b = Brain(only: .custom(p))
+        let slowStart = ContinuousClock.now
+        let talk = b.stream(system: L("Reply with a short confirmation.", "Reply with a short confirmation."), user: L("回复“测试通过”。", "Reply “test passed”."), maxTokens: 24, note: false, modelOverride: p.model)
+        var reply = ""
+        var slowProblem = ""
+        do { for try await part in talk.pieces { reply += part } } catch { slowProblem = error.localizedDescription }
+        let slow: TestCheck
+        if reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            slow = TestCheck(good: false, words: slowProblem.isEmpty ? L("未收到有效回复", "No valid reply received") : slowProblem)
+        } else {
+            let seconds = String(format: "%.1f", (ContinuousClock.now - slowStart) / .seconds(1))
+            slow = TestCheck(good: true, words: L("收到回复 · \(seconds) 秒", "Reply received · \(seconds) s"))
         }
-        let b = Brain(only: .custom(p)), c = ContinuousClock.now
+
+        let fastStart = ContinuousClock.now
         func button(_ n: String, _ x: CGFloat) -> ScreenItem { ScreenItem(kind: "按钮", name: n, frame: CGRect(x: x, y: 40, width: 80, height: 30)) }
         let want = button(L("新建文件夹", "New Folder"), 40), others = [button(L("排序", "Sort"), 140), button(L("分享", "Share"), 240)]
         var screen = ScreenState(); screen.app = L("访达", "Finder"); screen.items = [want] + others
-        let d = await b.decide(DecisionRequest(heard: L("点一下新建文件夹", "Click New Folder"), state: screen, actions: Candidates.build(goal: want.name, state: screen)))
-        let s = String(format: "%.1f", (ContinuousClock.now - c) / .seconds(1))
-        if let d {
-            if case .act(.click(let i)) = d.choice, i.name == want.name { return (true, L("能用，回话 \(s) 秒", "It works. Answered in \(s) s")) }
-            return (false, L("连上了，但它没选对按钮，用起来会常出错", "Connected, but it picked the wrong button, so expect mistakes"))
+        let decision = await b.decide(DecisionRequest(heard: L("点一下新建文件夹", "Click New Folder"), state: screen, actions: Candidates.build(goal: want.name, state: screen)))
+        let fast: TestCheck
+        if let decision, case .act(.click(let item)) = decision.choice, item.name == want.name {
+            let seconds = String(format: "%.1f", (ContinuousClock.now - fastStart) / .seconds(1))
+            fast = TestCheck(good: true, words: L("选对按钮 · \(seconds) 秒", "Picked the right button · \(seconds) s"))
+        } else if decision != nil {
+            fast = TestCheck(good: false, words: L("已回复，但没选对按钮", "Replied, but picked the wrong button"))
+        } else {
+            fast = TestCheck(good: false, words: b.problem.isEmpty ? L("未按决策格式回复", "No valid decision received") : b.problem)
         }
-        if let unknown {
-            let names = p.similar(in: unknown).joined(separator: L("、", ", "))
-            return (false, L("连上了，但没有这个模型", "Connected, but there is no such model") + (names.isEmpty ? "" : L("。它有：", ". It has: ") + names))
-        }
-        return (false, b.problem.isEmpty ? L("连上了，但它没按格式回答，换个模型试试", "Connected, but it did not answer in the right form. Try another model") : L("没连上：", "No luck: ") + b.problem)
+        return TestResult(slow: slow, fast: fast)
     }
-    private struct Refusal: Error { let words: String }
-    /// The models a service offers; nil when it keeps no list, which is no fault.
-    private static func list(_ profile: APIProfile) async -> Result<Data?, Refusal> {
-        func no(_ zh: String, _ en: String) -> Result<Data?, Refusal> { .failure(Refusal(words: L(zh, en))) }
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil; config.timeoutIntervalForResource = 15
-        if profile.isLocal { config.connectionProxyDictionary = [:] }
-        let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        do {
-            let (bytes, response) = try await session.bytes(for: profile.modelsRequest())
-            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
-            case 200: break
-            case 300..<400: return no("这个地址会跳转，请填最终的地址", "This address redirects. Enter the final one")
-            case 401, 403: return no("密钥不对，或者没有权限", "The key is wrong or not allowed in")
-            case 429: return no("请求太多，过一会儿再试", "Too many requests. Try again later")
-            case 500...: return no("对方的服务出错了，过一会儿再试", "The service has a fault. Try again later")
-            default: return .success(nil)
-            }
-            var data = Data()
-            for try await byte in bytes { guard data.count < 2 * 1024 * 1024 else { return .success(nil) }; data.append(byte) }
-            return .success((try? profile.isListed(in: data)) == nil ? nil : data)
-        } catch URLError.timedOut { return no("等太久，没有回音", "No answer in time")
-        } catch { return no(profile.isLocal ? "连不上，这台 Mac 上的模型服务开了吗？" : "连不上，检查一下地址和网络", profile.isLocal ? "Cannot connect. Is the model service on this Mac running?" : "Cannot connect. Check the address and the network") }
-    }
-
     /// What OpenRouter says to a key, over whichever route answers first; nil when neither does.
     private func answer(to k: String) async -> (code: Int, by: URLSession)? {
         await withTaskGroup(of: (Int, URLSession)?.self) { g in
@@ -165,7 +151,10 @@ final class Brain: @unchecked Sendable {
     /// Asks the decision model. If it is slow or refuses, the next model is asked too, and the earliest answer wins.
     func decide(_ q: DecisionRequest) async -> Decision? {
         let c = ContinuousClock.now
-        if case .custom = service { return await line(q) }
+        if case .custom(let profile) = service {
+            if profile.decisionPath != nil, let request = try? service.decisionRequest(q) { return await askCustom(request, q, model: profile.fastModel, route: profile.isLocal ? direct : session) }
+            return await line(q, model: profile.fastModel)
+        }
         guard let key = service.routerKey else { return nil }
         var models = Self.fastModels.filter { m in lock.withLock { !refused.contains(m) } }
         if models.isEmpty { models = Self.fastModels }
@@ -189,9 +178,26 @@ final class Brain: @unchecked Sendable {
         return d
     }
 
+    private func askCustom(_ request: URLRequest, _ q: DecisionRequest, model: String, route: URLSession) async -> Decision? {
+        lock.withLock { _problem = "" }
+        do {
+            let (data, response) = try await route.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard code == 200 else { lock.withLock { _problem = Failure.http(code).localizedDescription }; return nil }
+            let provider: DecisionProvider = { if case .custom(let profile) = service { return profile.decisionProvider }; return .jev }()
+            guard let decision = Decision(data: data, actions: q.actions, provider: provider) else { lock.withLock { _problem = L("决策接口返回格式无效", "The decision endpoint returned an invalid response") }; return nil }
+            count(decision.usage)
+            Log.note("custom decision model \(model) answered")
+            return decision
+        } catch {
+            lock.withLock { _problem = (error as? URLError)?.code == .timedOut ? L("模型超时没回话", "The model took too long") : L("网络不通", "No network") }
+            return nil
+        }
+    }
+
     /// Other services have no decision models, so the chat model is asked for a single line. That takes a second or two instead of half a second.
-    private func line(_ q: DecisionRequest) async -> Decision? {
-        let c = ContinuousClock.now, t = stream(system: DecisionRequest.lineRules, user: q.lineQuestion, note: false)
+    private func line(_ q: DecisionRequest, model: String? = nil) async -> Decision? {
+        let c = ContinuousClock.now, t = stream(system: DecisionRequest.lineRules, user: q.lineQuestion, note: false, modelOverride: model)
         lock.withLock { _problem = "" }
         let limit = Task { try await Task.sleep(for: .seconds(20)); t.cancel() }
         defer { t.cancel(); limit.cancel() }
@@ -237,7 +243,7 @@ final class Brain: @unchecked Sendable {
     struct Talk: Sendable { let pieces: AsyncThrowingStream<String, Error>; let cancel: @Sendable () -> Void }
 
     /// Streams text from the language model.
-    func stream(system sPrompt: String, user: String, picture: Data? = nil, maxTokens: Int = 700, note: Bool = true) -> Talk {
+    func stream(system sPrompt: String, user: String, picture: Data? = nil, maxTokens: Int = 700, note: Bool = true, modelOverride: String? = nil) -> Talk {
         let destination = service   // one look for the whole request, so that address and key always belong together
         let (pieces, k) = AsyncThrowingStream<String, Error>.makeStream()
         let t = Task { [self] in
@@ -251,7 +257,8 @@ final class Brain: @unchecked Sendable {
             for (n, x) in tries.enumerated() {
                 do {
                     try Task.checkCancellation()
-                    let (bytes, r) = try await x.by.bytes(for: destination.chat(defaultModel: Self.slow, system: sPrompt, user: user, picture: picture, maxTokens: maxTokens, plain: x.plain))
+                    let customModel: String? = { if case .custom(let p) = destination { return modelOverride ?? p.model }; return nil }()
+                    let (bytes, r) = try await x.by.bytes(for: destination.chat(defaultModel: Self.slow, system: sPrompt, user: user, picture: picture, maxTokens: maxTokens, plain: x.plain, modelOverride: customModel))
                     let code = (r as? HTTPURLResponse)?.statusCode ?? 0
                     if own != nil, !x.plain, [400, 422].contains(code) { Log.note("settings refused: http \(code), asking without them"); continue }
                     guard code == 200 else { throw Failure.http(code) }

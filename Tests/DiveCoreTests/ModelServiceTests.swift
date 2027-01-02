@@ -111,6 +111,41 @@ struct ModelServiceTests {
         }
     }
 
+    @Test func customFastSlowModelsAndDecisionEndpoint() throws {
+        let profile = try APIProfile(address: "https://provider.example/api/v1", model: "chat-model", key: "mock-key", images: false, fastModel: "decider-model", decisionPath: "decisions")
+        let maybeDecision = try profile.decisionRequest(DecisionRequest(heard: "click", state: ScreenState(), actions: [.scroll(1)]))
+        let decision = try #require(maybeDecision)
+        #expect(decision.url?.absoluteString == "https://provider.example/api/v1/decisions")
+        #expect(decision.value(forHTTPHeaderField: "Authorization") == "Bearer mock-key")
+        let decisionData = try #require(decision.httpBody)
+        let payloadObject = try JSONSerialization.jsonObject(with: decisionData)
+        let payload = try #require(payloadObject as? [String: Any])
+        #expect(payload["model"] as? String == "decider-model")
+        let hostPath = try APIProfile(address: "https://provider.example/api/v1", model: "chat-model", key: "mock-key", images: false, fastModel: "decider-model", decisionPath: "/v1/system")
+        let hostPathRequest = try hostPath.decisionRequest(Data())
+        #expect(hostPathRequest?.url?.absoluteString == "https://provider.example/v1/system")
+        let slow = try ModelService.custom(profile).chat(defaultModel: "ignored", system: "s", user: "u", picture: nil, maxTokens: 10)
+        let slowData = try #require(slow.httpBody)
+        let slowObject = try JSONSerialization.jsonObject(with: slowData)
+        let slowBody = try #require(slowObject as? [String: Any])
+        #expect(slowBody["model"] as? String == "chat-model")
+        let overridden = try ModelService.custom(profile).chat(defaultModel: "ignored", system: "s", user: "u", picture: nil, maxTokens: 10, modelOverride: "decider-model")
+        let fastData = try #require(overridden.httpBody)
+        let fastObject = try JSONSerialization.jsonObject(with: fastData)
+        let fastBody = try #require(fastObject as? [String: Any])
+        #expect(fastBody["model"] as? String == "decider-model")
+        for bad in ["https://evil.example/system", "../escape", "decision?key=leak", "//evil.example/path"] {
+            #expect(throws: APIProfile.Invalid.self) { try APIProfile(address: "https://provider.example/v1", model: "m", key: "k", images: false, decisionPath: bad) }
+        }
+    }
+
+    @Test func oldCustomProfilesUseTheirChatModelForFastBrain() throws {
+        let old = #"{"id":"00000000-0000-0000-0000-000000000001","base":"https://provider.example/v1","model":"chat-model","images":false,"secret":"mock-key"}"#
+        let profile = try JSONDecoder().decode(APIProfile.self, from: Data(old.utf8))
+        #expect(profile.fastModel == "chat-model" && profile.decisionPath == nil)
+        #expect(try profile.edited(address: profile.base.absoluteString, model: "new-chat", key: "", images: false).fastModel == "chat-model")
+    }
+
     @Test func invalidDestinationsAndCredentials() {
         for url in ["", "api.example", "http://api.example", "http://localhost.example", "http://127.0.0.1@remote.example",
                     "https://a.example:65536", "https://a.example:0", "https://u:p@a.example", "file:///tmp",

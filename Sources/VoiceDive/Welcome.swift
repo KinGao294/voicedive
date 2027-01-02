@@ -122,8 +122,13 @@ struct Welcome: View {
     @ViewBuilder private var connection: some View {
         switch (link.service, link.step) {
         case (.custom(let p), _):
-            Label(p.model, systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle).frame(height: 42)
-            Text(p.host).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).truncationMode(.middle)
+            VStack(spacing: 5) {
+                Label(L("慢脑 · \(p.model)", "Slow · \(p.model)"), systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 16, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Label(L("快脑 · \(p.fastModel)", "Fast · \(p.fastModel)"), systemImage: "bolt.circle.fill")
+                    .font(.system(size: 16, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Text(p.host).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).truncationMode(.middle)
+            }.frame(maxWidth: .infinity).frame(height: 88)
         case (.unavailable, _):
             Text(L("读不到选好的模型配置，模型先停用了。\n到“模型配置”里重新选一个。", "The chosen model service cannot be read, so no model is in use.\nChoose one again under Models.")).font(.system(size: 15, weight: .medium)).multilineTextAlignment(.center).lineSpacing(3)
         case (_, .done): Label(L("已连接 OpenRouter", "OpenRouter connected"), systemImage: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).frame(height: 42); Button(L("换一个账号", "Use another account")) { link.start() }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))

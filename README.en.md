@@ -272,14 +272,16 @@ You can skip this. The default is OpenRouter: it has small models made just for 
 But maybe you already have a key from DeepSeek or OpenAI, or you want the model to run on your own Mac so that nothing leaves it. Click the menu bar icon → **`Models…`** → **`Add a Service`** and fill in three things:
 
 - **Address**: the provider's API address, such as `https://api.openai.com/v1`. **Common** on the right fills it in for DeepSeek, Qwen, Kimi, Zhipu, SiliconFlow, OpenAI, Ollama and LM Studio.
-- **Model**: its name exactly as the provider writes it.
+- **Slow model**: the chat model for conversation, writing and multi-step tasks. Use the provider's exact model name.
+- **Fast model**: the model for choosing the next computer action. Enter a dedicated decision model, or leave it blank to use the slow model.
+- **Decision path**: optional. If the provider has a dedicated decision API, enter its path, such as `decisions` or `/v1/system`. When blank, the fast model is asked through chat completions to reply in the decision format.
 - **Key**: the one from this provider. A model on your own Mac needs none.
 
 Then click **`Try It`**. It has the model pick a button on a made-up screen and tells you whether that worked and how long it took. Nothing from your real screen is sent. If all is well, click **`Save and Use`**. Keep as many as you like, edit or delete them, and switch back to OpenRouter at any time.
 
 Good to know:
 
-- **It is slower.** Other providers have no decision models, so a chat model does the choosing. In my tests a click took 1 to 3 seconds. A fast model that does not think at length makes a big difference.
+- **Speed depends on the fast model and provider endpoint.** A dedicated decision endpoint can be called directly. Without one, chat completions asks the model to reply in the decision format.
 - **Another server needs its own key.** When you change the address to a different server, the old key is not sent there.
 - **Screenshots stay off** until you turn them on for a model that understands pictures.
 - **The provider's bill is what counts.** Most providers do not say what an answer cost, so the small window then shows only time and tokens.

@@ -43,15 +43,23 @@ struct ModelForm: View {
     let old: APIProfile?
     @State private var address: String
     @State private var model: String
+    @State private var fastModel: String
+    @State private var decisionPath: String
+    @State private var decisionProvider: DecisionProvider
     @State private var key = ""
     @State private var images: Bool
     @State private var words = ""
-    @State private var good = false
+    @State private var slowTest: Brain.TestCheck?
+    @State private var fastTest: Brain.TestCheck?
     @State private var sure = false
     @State private var trying: Task<Void, Never>?
     init(setup: Setup, link: Link, old: APIProfile?) {
         self.setup = setup; self.link = link; self.old = old
-        _address = State(initialValue: old?.base.absoluteString ?? ""); _model = State(initialValue: old?.model ?? ""); _images = State(initialValue: old?.images ?? false)
+        let provider = old?.decisionProvider ?? .jev
+        _decisionProvider = State(initialValue: provider)
+        _address = State(initialValue: old?.base.absoluteString ?? ""); _model = State(initialValue: old?.model ?? "")
+        _fastModel = State(initialValue: old.map { $0.fastModel == $0.model ? "" : $0.fastModel } ?? provider.defaultModel)
+        _decisionPath = State(initialValue: old?.decisionPath ?? provider.defaultPath); _images = State(initialValue: old?.images ?? false)
     }
     /// Checked on 2027-01-01. They only fill in the address, so nobody has to look it up.
     private static var usual: [(String, String)] { [("DeepSeek", "https://api.deepseek.com/v1"), (L("通义千问（阿里云百炼）", "Qwen (Alibaba Cloud, China)"), "https://dashscope.aliyuncs.com/compatible-mode/v1"), (L("Kimi（月之暗面）", "Kimi (Moonshot, China)"), "https://api.moonshot.cn/v1"), (L("智谱", "Zhipu (China)"), "https://open.bigmodel.cn/api/paas/v4"), (L("硅基流动", "SiliconFlow (China)"), "https://api.siliconflow.cn/v1"), ("OpenAI", "https://api.openai.com/v1"), (L("Ollama（这台 Mac）", "Ollama (on this Mac)"), "http://localhost:11434/v1"), (L("LM Studio（这台 Mac）", "LM Studio (on this Mac)"), "http://localhost:1234/v1")] }
@@ -66,14 +74,28 @@ struct ModelForm: View {
                     TextField("https://api.example.com/v1", text: $address).accessibilityLabel(L("地址", "Address"))
                     Menu { ForEach(Self.usual, id: \.1) { n, a in Button(n) { address = a } } } label: { HStack(spacing: 3) { Text(L("常用", "Common")); Image(systemName: "chevron.down").imageScale(.small) }.font(.system(size: 12, weight: .semibold)) }.menuStyle(.button).buttonStyle(.plain).fixedSize().foregroundStyle(.white.opacity(0.85))
                 }
-                field(L("模型", "Model")) { TextField(L("模型名，照服务商写的填", "Its name as the provider writes it"), text: $model).accessibilityLabel(L("模型", "Model")) }
+                field(L("慢脑模型", "Slow model")) { TextField(L("聊天模型名，照服务商写的填", "Chat model name from the provider"), text: $model).accessibilityLabel(L("慢脑模型", "Slow model")) }
+                field(L("决策服务商", "Decision provider")) {
+                    HStack(spacing: 8) {
+                        providerButton(.jev)
+                        providerButton(.gemini)
+                        providerButton(.gpt)
+                    }.accessibilityLabel(L("快脑决策服务商", "Fast brain decision provider"))
+                }
+                field(L("快脑模型", "Fast model")) { TextField(L("决策模型名，留空沿用慢脑", "Decision model, blank uses the slow model"), text: Binding(get: { fastModel == model ? "" : fastModel }, set: { fastModel = $0.isEmpty ? model : $0 })).accessibilityLabel(L("快脑模型", "Fast model")) }
+                field(L("决策接口", "Decision path")) { TextField(L("可选，如 decisions 或 /v1/system", "Optional, such as decisions or /v1/system"), text: $decisionPath).accessibilityLabel(L("决策接口", "Decision path")) }
                 field(L("密钥", "Key")) { SecureField(keeps ? L("已存好，不改就空着", "Saved. Leave empty to keep it") : L("这家服务的密钥，本机模型可以不填", "From this provider. Not needed for a model on this Mac"), text: $key).accessibilityLabel(L("密钥", "Key")) }
                 Toggle(isOn: $images) { Text(L("模型看得懂图片，需要时把窗口截图也发给它", "The model understands pictures; send it a picture of the window when needed")).font(.system(size: 13)) }.toggleStyle(.switch).controlSize(.mini).tint(Look.sky).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 74).padding(.top, 2)
             }
             Spacer(minLength: 10)
             Group {
-                if trying != nil { Text(L("正在试…", "Trying it…")) }
-                else if !words.isEmpty { Label(words, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.25), in: .rect(cornerRadius: 17)) }
+                if trying != nil { Text(L("正在测试慢脑和快脑…", "Testing slow and fast models…")) }
+                else if let slowTest, let fastTest {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(L("慢脑 · \(model) · \(slowTest.words)", "Slow · \(model) · \(slowTest.words)"), systemImage: slowTest.good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        Label(L("快脑 · \(fastModel.isEmpty ? model : fastModel) · \(fastTest.words)", "Fast · \(fastModel.isEmpty ? model : fastModel) · \(fastTest.words)"), systemImage: fastTest.good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    }.lineLimit(1).truncationMode(.middle).padding(.horizontal, 14).padding(.vertical, 7).background(.black.opacity(0.25), in: .rect(cornerRadius: 17))
+                } else if !words.isEmpty { Label(words, systemImage: "exclamationmark.triangle.fill").padding(.horizontal, 14).padding(.vertical, 8).background(.black.opacity(0.25), in: .rect(cornerRadius: 17)) }
             }.font(.system(size: 13, weight: .medium)).lineLimit(3).multilineTextAlignment(.leading).frame(minHeight: 54)
             Spacer(minLength: 6)
             Label { Text(L("你说的话、屏幕文字和记忆文档会发到上面这个地址，只填你信得过的。密钥存在这台 Mac 的钥匙串里。", "Your words, screen text and memory go to the address above, so enter only one you trust. The key stays in this Mac’s keychain.")).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "lock.fill") }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.72)).lineSpacing(2).padding(.bottom, 14)
@@ -85,7 +107,10 @@ struct ModelForm: View {
                 Button(L("保存并使用", "Save and Use"), action: save).buttonStyle(Pill()).keyboardShortcut(.defaultAction).disabled(!link.canSwitch)
             }.frame(height: 42)
         }
-        .onChange(of: [address, model, key]) { forget() }.onChange(of: address) { a, _ in if old == nil || !keeps, a != address { images = false } }.onDisappear(perform: forget)
+        .onChange(of: decisionProvider) { _, provider in
+            fastModel = provider.defaultModel; decisionPath = provider.defaultPath
+        }
+        .onChange(of: [address, model, fastModel, decisionPath, key]) { forget() }.onChange(of: address) { a, _ in if old == nil || !keeps, a != address { images = false } }.onDisappear(perform: forget)
     }
     private func field(_ name: String, @ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 12) {
@@ -93,10 +118,24 @@ struct ModelForm: View {
             HStack(spacing: 8) { content() }.textFieldStyle(.plain).font(.system(size: 14)).padding(.horizontal, 14).frame(height: 38).background(.black.opacity(0.22), in: .capsule)
         }
     }
-    private func forget() { trying?.cancel(); trying = nil; words = ""; sure = false }
-    private func tell(_ s: String) { good = false; words = s }
+    private func providerButton(_ provider: DecisionProvider) -> some View {
+        let selected = decisionProvider == provider
+        return Button { decisionProvider = provider } label: {
+            Text(provider.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).padding(.vertical, 8)
+                .background(.white.opacity(selected ? 0.2 : 0.08), in: .capsule)
+                .overlay { Capsule().strokeBorder(.white.opacity(selected ? 0.28 : 0.1)) }
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private func forget() { trying?.cancel(); trying = nil; words = ""; slowTest = nil; fastTest = nil; sure = false }
+    private func tell(_ s: String) { words = s }
     private func profile() -> APIProfile? {
-        do { return try old?.edited(address: address, model: model, key: key, images: images) ?? APIProfile(address: address, model: model, key: key, images: images) }
+        do {
+            let fast = fastModel.trimmingCharacters(in: .whitespacesAndNewlines), path = decisionPath.trimmingCharacters(in: .whitespacesAndNewlines)
+            let selectedFast = fast.isEmpty ? model : fast
+            return try old?.edited(address: address, model: model, key: key, images: images, fastModel: selectedFast, decisionPath: path.isEmpty ? nil : path, decisionProvider: decisionProvider)
+                ?? APIProfile(address: address, model: model, key: key, images: images, fastModel: fast.isEmpty ? nil : selectedFast, decisionPath: path.isEmpty ? nil : path, decisionProvider: decisionProvider)
+        }
         catch APIProfile.Invalid.address { tell(L("地址不对。要以 https:// 开头，带上版本（如 /v1），不带 /chat/completions。只有这台 Mac 上的服务可以用 http://", "Check the address. It starts with https://, includes the version (such as /v1) and leaves out /chat/completions. Only a service on this Mac may use http://")) }
         catch APIProfile.Invalid.model { tell(L("填一下模型名", "Enter the name of the model")) }
         catch { tell(key.lowercased().hasPrefix("sk-or-") ? L("这是 OpenRouter 的密钥，别发给别家", "This is an OpenRouter key. Do not send it to another provider") : old?.hasKey == true && key.isEmpty ? L("换了服务器，要填新的密钥。原来的密钥不会发过去", "This is another server, so it needs its own key. The old one is not sent there") : L("填一下这家服务的密钥", "Enter the key for this provider")) }
@@ -104,7 +143,7 @@ struct ModelForm: View {
     }
     private func attempt() {
         forget(); guard let p = profile() else { return }
-        trying = Task { let r = await Brain.test(p); guard !Task.isCancelled else { return }; (good, words) = r; trying = nil }
+        trying = Task { let r = await Brain.test(p); guard !Task.isCancelled else { return }; slowTest = r.slow; fastTest = r.fast; trying = nil }
     }
     private func save() { forget(); if let p = profile() { done { try link.save(p) } } }
     private func remove() { if let old { done { try link.remove(old) } } }
